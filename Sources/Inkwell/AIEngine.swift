@@ -330,7 +330,11 @@ enum AI {
         case .local:
             let store = ModelStore.shared
             guard let m = store.model(s.localModelID), store.installed.contains(m.id) else { throw AIError.noLocalModel }
-            return LocalClient(model: m, path: store.path(m).path)
+            var client = LocalClient(model: m, path: store.path(m).path)
+            for (purpose, id) in [(AIPurpose.complete, s.suggestionModelID), (.chat, s.rewriteModelID)] {
+                if let tm = store.model(id), store.installed.contains(tm.id), tm.id != m.id { client.taskPaths[purpose] = store.path(tm).path }
+            }
+            return client
         case .cloud:
             if s.provider == .ollama {
                 let base = s.ollamaURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/v1"

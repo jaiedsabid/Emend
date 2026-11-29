@@ -25,7 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if CommandLine.arguments.contains("--selftest") { exit(SelfTest.run() ? 0 : 1) }
         if let i = CommandLine.arguments.firstIndex(of: "--localtest"), i + 1 < CommandLine.arguments.count {
             let id = CommandLine.arguments[i + 1]
-            Task { let ok = await SelfTest.localTest(id); LlamaEngine.shared.shutdown(); exit(ok ? 0 : 1) }; return
+            Task { let ok = await SelfTest.localTest(id); LlamaEngine.shutdownAll(); exit(ok ? 0 : 1) }; return
         }
         if let i = CommandLine.arguments.firstIndex(of: "--models"), i + 1 < CommandLine.arguments.count, let p = Provider(rawValue: CommandLine.arguments[i + 1]) {
             Task {
@@ -49,7 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     let sug = await EvalSet.runSuggestions(path: local.path)
                     ok = ok && sug.right >= 0.8
                 }
-                LlamaEngine.shared.shutdown()
+                LlamaEngine.shutdownAll()
                 exit(ok ? 0 : 2)
             }
             return
@@ -82,7 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        LlamaEngine.shared.shutdown()
+        LlamaEngine.shutdownAll()
         Stats.shared.save()
     }
 

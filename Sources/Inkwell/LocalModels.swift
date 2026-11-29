@@ -158,7 +158,7 @@ final class ModelStore: ObservableObject {
 
     func delete(_ m: LocalModel) {
         cancel(m)
-        if AppSettings.shared.localModelID == m.id { LlamaEngine.shared.unload() }
+        LlamaEngine.unloadAll()
         try? FileManager.default.removeItem(at: path(m))
         try? FileManager.default.removeItem(at: partial(m))
         refresh()
@@ -283,11 +283,17 @@ final class Download: NSObject, URLSessionDataDelegate, @unchecked Sendable {
 struct LocalClient: LLMClient {
     let model: LocalModel
     let path: String
+    /// Models picked for one task each (id → file), when the user set them and they're installed.
+    var taskPaths: [AIPurpose: String] = [:]
+
+    /// The model file for a task: its own model when one is set, otherwise the main one.
+    func path(for purpose: AIPurpose) -> String { taskPaths[purpose] ?? path }
 
     func complete(system: String, messages: [ChatMessage], jsonSchema: [String: Any]?, purpose: AIPurpose) async throws -> String {
         var system = system
         if jsonSchema != nil { system += "\n\nReply with only the JSON object." }
-        let out = try await LlamaEngine.shared.complete(path: path, system: system, messages: messages,
+        let path = path(for: purpose)
+        let out = try await LlamaEngine.engine(for: path).complete(path: path, system: system, messages: messages,
                                                         grammar: jsonSchema.map(GBNF.from), maxTokens: purpose == .complete ? 90 : purpose == .check ? 900 : 1200)
         // Strip any thinking block a model adds anyway.
         if let r = out.range(of: "</think>") { return String(out[r.upperBound...]) }

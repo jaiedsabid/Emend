@@ -217,7 +217,7 @@ final class Autocomplete {
         Task { [weak self] in
             var s: String
             if let local = client as? LocalClient {
-                s = await Self.localSuggestion(before: before, context: ctx, length: length, path: local.path)
+                s = await Self.localSuggestion(before: before, context: ctx, length: length, path: local.path(for: .complete))
             } else {
                 guard let raw = try? await client.complete(system: Self.system, messages: [.init(role: .user, text: user)], jsonSchema: Self.schema, purpose: .complete)
                 else { return }
@@ -418,7 +418,7 @@ final class Autocomplete {
         if !context.memory.isEmpty { header = context.memory.joined(separator: "\n") + "\n\n" + header }
         let maxTokens = length == .word ? 6 : length == .phrase ? 14 : 36
         let healCount = heal.count
-        let steps = (try? await LlamaEngine.shared.continueText(path: path, prompt: header + lead, heal: heal, maxTokens: maxTokens) { text in
+        let steps = (try? await LlamaEngine.engine(for: path).continueText(path: path, prompt: header + lead, heal: heal, maxTokens: maxTokens) { text in
             Self.shouldStop(String(text.dropFirst(healCount)), length: length)
         }) ?? []
         return pickLocal(steps, heal: heal, before: before, length: length)
