@@ -198,6 +198,7 @@ final class Coordinator: ObservableObject {
         }
         if settings.noSuggestionApps.contains(front.bundleIdentifier ?? "") { Autocomplete.shared.dismiss(reset: true) }
         else { Autocomplete.shared.update(element: el, value: value, selection: AX.selectedRange(el)) }
+        FieldButtonController.shared.update(field: AX.frame(el)?.flippedToCocoa, bundleID: front.bundleIdentifier)
         // Positions move when the field scrolls or the window moves, so re-measure regularly.
         if checker.issues.count <= 30 || tickCount % 4 == 0 { layout() }
     }
@@ -212,6 +213,7 @@ final class Coordinator: ObservableObject {
     }
 
     private func stopChecking() {
+        FieldButtonController.shared.hide()
         // Leaving a field: what was written there can teach the writing memory (only if the user turned it on).
         if let written = lastValue { WritingMemory.shared.learn(written, bundleID: frontApp?.bundleIdentifier, host: host) }
         Autocomplete.shared.dismiss(reset: true)

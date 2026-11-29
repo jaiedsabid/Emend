@@ -301,6 +301,9 @@ final class AppSettings: ObservableObject {
     @Published var siteInstructions: [String: String] { didSet { save("siteInstructions", siteInstructions) } }
     /// Built-in actions (by title) hidden from the Improve panel.
     @Published var hiddenActions: Set<String> { didSet { save("hiddenActions", hiddenActions) } }
+    /// Shows a small Inkwell button in the corner of the field being typed in.
+    @Published var fieldButton: Bool { didSet { save("fieldButton", fieldButton) } }
+    @Published var noFieldButtonApps: Set<String> { didSet { save("noFieldButtonApps", noFieldButtonApps) } }
     var suggestionsPaused: Bool { suggestionsPausedUntil.map { $0 > Date() } ?? false }
 
     // Apps & privacy
@@ -377,6 +380,8 @@ final class AppSettings: ObservableObject {
         listedSites = load("listedSites", [])
         siteInstructions = load("siteInstructions", [:])
         hiddenActions = load("hiddenActions", [])
+        fieldButton = load("fieldButton", false)
+        noFieldButtonApps = load("noFieldButtonApps", [])
         keepHistory = load("keepHistory", false)
         historyDays = load("historyDays", 30)
         writingMemory = load("writingMemory", false)

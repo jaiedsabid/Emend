@@ -117,6 +117,12 @@ struct GeneralPane: View {
                     Text("A window to check and fix text from apps where Inkwell can't show its lines. It opens with your selection, and ⌘↩ puts the result back.")
                 }
             }
+            Section {
+                Toggle(isOn: $settings.fieldButton) {
+                    Text("Show the Inkwell button in text fields")
+                    Text("A small button in the corner of the field you're typing in, to rewrite, translate or open the editor with a click. You can hide it per app from its menu.")
+                }
+            } header: { Text("Button") }
             Section("Checking") {
                 Picker(selection: Binding(get: { settings.checkDelay <= 0.5 ? 0.4 : settings.checkDelay >= 1.0 ? 1.2 : 0.7 },
                                           set: { settings.checkDelay = $0 })) {
@@ -588,7 +594,7 @@ struct AppsPane: View {
             out.append(AppEntry(id: id, name: app.localizedName ?? id, icon: app.icon))
         }
         for id in Set(settings.appTones.keys).union(settings.disabledApps).union(settings.appInstructions.keys)
-            .union(settings.noGrammarApps).union(settings.noSuggestionApps).union(settings.memoryExcludedApps) where !seen.contains(id) {
+            .union(settings.noGrammarApps).union(settings.noSuggestionApps).union(settings.memoryExcludedApps).union(settings.noFieldButtonApps) where !seen.contains(id) {
             guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { continue }
             seen.insert(id)
             out.append(AppEntry(id: id, name: FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: ""),
@@ -1144,6 +1150,11 @@ struct AppExtras: View {
             Toggle("Suggest next words", isOn: Binding(
                 get: { !settings.noSuggestionApps.contains(appID) },
                 set: { if $0 { settings.noSuggestionApps.remove(appID) } else { settings.noSuggestionApps.insert(appID) } }))
+            if settings.fieldButton {
+                Toggle("Show the Inkwell button", isOn: Binding(
+                    get: { !settings.noFieldButtonApps.contains(appID) },
+                    set: { if $0 { settings.noFieldButtonApps.remove(appID) } else { settings.noFieldButtonApps.insert(appID) } }))
+            }
             if settings.writingMemory {
                 Toggle("Learn from what I write here", isOn: Binding(
                     get: { !settings.memoryExcludedApps.contains(appID) },

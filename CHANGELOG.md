@@ -49,6 +49,7 @@ All notable changes to Inkwell are listed here. The format follows [Keep a Chang
 - **Run suggestions on a local model** while a cloud or Apple AI does the checks and rewrites: faster, and what you type as you go stays on your Mac.
 - **A model for explanations** as well as for suggestions and for rewrites and alternatives.
 - **Sort with AI** in the fix history: your AI puts rewordings and rewrites into the right topic. The stats also show how many accepted changes were to wording that was already correct.
+- **Inkwell button in text fields** (off by default, Settings → General): a small button in the corner of the field you're typing in, to rewrite, translate, open the editor or pause with a click. Hide it per app from its menu.
 - **Quoted email text is skipped.** In a reply, Inkwell checks what you wrote, not the message below "On … wrote:", a forwarded-message line, an Outlook header block or ">" lines.
 - `--evaltest MODEL_ID` scores the grammar engine on 90 sentences with known answers, and next-word suggestions on 26 cases.
 

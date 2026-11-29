@@ -330,6 +330,9 @@ enum SelfTest {
             }
             check(FixHistory.sortSchema["required"] as? [String] == ["topic"] && AIPurpose.explain.isFast && !AIPurpose.chat.isFast, "models: explanations use the fast model")
         }
+        check(FieldButtonController.origin(for: CGRect(x: 100, y: 200, width: 600, height: 300)) == CGPoint(x: 668, y: 205)
+              && FieldButtonController.origin(for: CGRect(x: 0, y: 0, width: 120, height: 300)) == nil
+              && FieldButtonController.origin(for: CGRect(x: 0, y: 0, width: 600, height: 22)) == nil, "button: sits in the field's corner, not in fields too small for it")
         check(Autocomplete.firstWord(of: " quick brown") == " quick" && Autocomplete.firstWord(of: "s, then") == "s,", "suggestion: first word")
         check(Autocomplete.worthSuggesting("Hello, I am writing") && !Autocomplete.worthSuggesting("Hi") && !Autocomplete.worthSuggesting("Some text here\n"), "suggestion: when to suggest")
         check(!Autocomplete.worthSuggesting("That went well. ") && !Autocomplete.worthSuggesting("That went well. We"), "suggestion: not at a new sentence")
