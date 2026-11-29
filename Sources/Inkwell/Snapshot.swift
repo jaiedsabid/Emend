@@ -19,7 +19,7 @@ enum Snapshot {
         let chat = ChatModel()
         chat.source = "hey can u send me the report by tmrw, its kind of urgent because the client keep asking about it"
         chat.turns = [ChatModel.Turn(prompt: "make it professional", result: "Could you please send me the report by tomorrow? It's fairly urgent, as the client keeps asking about it."),
-                      ChatModel.Turn(prompt: "shorter")]
+                      ChatModel.Turn(prompt: "shorter", result: "Could you send me the report by tomorrow? The client keeps asking.")]
 
         card.issues = card.issues.map { Checker.addContext($0, in: "I has a few notes on the draft, and I recieve the new numbers." as NSString) }
         card.sentence = Sentence(range: NSRange(location: 0, length: 62), text: "I has a few notes on the draft, and I recieve the new numbers.")
@@ -89,6 +89,7 @@ enum Snapshot {
             d.found = ["spelling": 9, "grammar": 7, "clarity": 5, "tone": 2]
             d.rewrites = i % 5
             d.mistakes = ["recieve → receive": 2, "its → it's": 1, "alot → a lot": i % 2]
+            d.categories = ["grammar": 4 + i % 3, "spelling": 6 + i % 4, "structure": i % 2, "wording": 2 + i % 2, "other": i % 2]
             d.apps = ["Slack": d.words / 2, "Google Chrome": d.words / 3, "Mail": d.words / 6]
             sample[Stats.key(date)] = d
         }
