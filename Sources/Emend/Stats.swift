@@ -2,7 +2,7 @@ import Foundation
 
 /// Counts for one day. Stored on this Mac only.
 struct DayStats: Codable, Equatable {
-    var words = 0                       // words written while Inkwell was on
+    var words = 0                       // words written while Emend was on
     var found: [String: Int] = [:]      // suggestions shown, by IssueKind
     var fixed: [String: Int] = [:]      // suggestions accepted, by IssueKind
     var dismissed = 0
@@ -73,9 +73,7 @@ final class Stats: ObservableObject {
     }()
 
     init(file: URL? = nil) {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Inkwell")
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        url = file ?? dir.appendingPathComponent("stats.json")
+        url = file ?? AppFolder.support.appendingPathComponent("stats.json")
         if let data = try? Data(contentsOf: url), let d = try? JSONDecoder().decode([String: DayStats].self, from: data) { days = d }
     }
 

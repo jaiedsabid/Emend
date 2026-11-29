@@ -37,9 +37,9 @@ final class StatusMenu: NSObject {
         // The brand glyph (a nib writing a squiggle); dimmed when off. SF Symbol fallback for `swift run`.
         let brand = Bundle.main.image(forResource: "MenuIcon")
         brand?.size = NSSize(width: 25, height: 18)   // cropped tight so it fills the menu bar's height
-        let img = brand ?? NSImage(systemSymbolName: active ? "pencil.line" : "pencil.slash", accessibilityDescription: "Inkwell")
+        let img = brand ?? NSImage(systemSymbolName: active ? "pencil.line" : "pencil.slash", accessibilityDescription: "Emend")
         img?.isTemplate = true
-        img?.accessibilityDescription = "Inkwell"
+        img?.accessibilityDescription = "Emend"
         item?.button?.image = img
         item?.button?.appearsDisabled = !active
     }
@@ -59,7 +59,7 @@ final class StatusMenu: NSObject {
         x = min(max(x, vis.minX + 8), vis.maxX - size.width - 8)
         panel.setFrame(CGRect(x: x, y: b.minY - 6 - size.height, width: size.width, height: size.height), display: true)
         panel.alphaValue = 1
-        // Key (for Esc and menus) without activating Inkwell, so the app you were typing in keeps focus.
+        // Key (for Esc and menus) without activating Emend, so the app you were typing in keeps focus.
         panel.makeKeyAndOrderFront(nil)
         item?.button?.highlight(true)
         installMonitors()

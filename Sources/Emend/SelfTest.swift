@@ -1,6 +1,6 @@
 import AppKit
 
-/// `Inkwell --selftest`: checks the parts that don't need a UI or a network (text splitting, reply parsing, spelling).
+/// `Emend --selftest`: checks the parts that don't need a UI or a network (text splitting, reply parsing, spelling).
 @MainActor
 enum SelfTest {
     private static var failures = 0
@@ -11,7 +11,7 @@ enum SelfTest {
     }
 
     static func run() -> Bool {
-        print("Inkwell self-test")
+        print("Emend self-test")
         failures = 0
 
         // Sentences
@@ -69,8 +69,8 @@ enum SelfTest {
         check(MacInfo.recommendedID(memoryGB: 8) == "qwen35-4b" && MacInfo.recommendedID(memoryGB: 16) == "gemma4-e2b" && MacInfo.recommendedID(memoryGB: 36) == "gemma4-e4b", "model recommendation by memory")
 
         // Phase 2: dictionary, strictness, quick actions, site matching
-        let sys2 = CheckPrompt.system(.init(languageName: "English (US)", tone: .casual, strictness: .relaxed, toneCheck: false, dictionary: ["Inkwell", "Jaied"]))
-        check(sys2.contains("Inkwell, Jaied") && sys2.contains("Only flag definite"), "prompt carries dictionary and strictness")
+        let sys2 = CheckPrompt.system(.init(languageName: "English (US)", tone: .casual, strictness: .relaxed, toneCheck: false, dictionary: ["Emend", "Jaied"]))
+        check(sys2.contains("Emend, Jaied") && sys2.contains("Only flag definite"), "prompt carries dictionary and strictness")
         let qa = ChatPrompt.messages(source: "Hi.", turns: [ChatModel.Turn(prompt: "Shorter", instruction: "Make it shorter.")])
         check(qa.first?.text.hasSuffix("Instruction: Make it shorter.") == true, "quick action sends its instruction")
         let s0 = AppSettings.shared
@@ -286,7 +286,7 @@ enum SelfTest {
             check(CorrectPrompt.system(languageName: "English (UK)", preferences: "Use British spelling.").contains("Use British spelling."), "engine: standing instructions reach the grammar prompt")
         }
         check(AppSettings.importData(Data("not a plist".utf8)) == nil
-              && AppSettings.importData((try? PropertyListSerialization.data(fromPropertyList: ["other": 1], format: .xml, options: 0)) ?? Data()) == nil, "backup: only Inkwell settings files are imported")
+              && AppSettings.importData((try? PropertyListSerialization.data(fromPropertyList: ["other": 1], format: .xml, options: 0)) ?? Data()) == nil, "backup: only Emend settings files are imported")
         do {
             Autocomplete.configureExtraKey(.leftShift, custom: .default)
             let shift = Autocomplete.extraKey == 56 && Autocomplete.extraIsModifier
@@ -422,10 +422,10 @@ enum SelfTest {
         return failures == 0
     }
 
-    /// `Inkwell --aitest`: runs one real check with the configured engine and prints what comes back.
+    /// `Emend --aitest`: runs one real check with the configured engine and prints what comes back.
     static func aiTest() async -> Bool {
         var sentences = [1: "I has a apple and it are red. after lunch we left but the store was closed", 2: "The meeting that we had was a meeting where things were discussed by us.", 3: "Thanks for your help."]
-        if let custom = ProcessInfo.processInfo.environment["INKWELL_CHECK_TEXT"] {
+        if let custom = ProcessInfo.processInfo.environment["EMEND_CHECK_TEXT"] {
             sentences = Dictionary(uniqueKeysWithValues: TextTools.sentences(custom).enumerated().map { ($0.offset + 1, $0.element.text) })
         }
         print("Engine: \(AppSettings.shared.engine.rawValue)")
@@ -447,7 +447,7 @@ enum SelfTest {
         }
     }
 
-    /// `Inkwell --localtest MODEL_ID`: downloads a catalog model if needed, then runs a check and a rewrite with it.
+    /// `Emend --localtest MODEL_ID`: downloads a catalog model if needed, then runs a check and a rewrite with it.
     static func localTest(_ id: String) async -> Bool {
         let store = ModelStore.shared
         guard let m = store.model(id) else { print("Unknown model \(id)"); return false }
@@ -464,7 +464,7 @@ enum SelfTest {
         }
         let client = LocalClient(model: m, path: store.path(m).path)
         var sentences = [1: "I has a apple and it are red. after lunch we left but the store was closed", 2: "The meeting that we had was a meeting where things were discussed by us.", 3: "Thanks for your help."]
-        if let custom = ProcessInfo.processInfo.environment["INKWELL_CHECK_TEXT"] {
+        if let custom = ProcessInfo.processInfo.environment["EMEND_CHECK_TEXT"] {
             sentences = Dictionary(uniqueKeysWithValues: TextTools.sentences(custom).enumerated().map { ($0.offset + 1, $0.element.text) })
         }
         do {
@@ -474,7 +474,7 @@ enum SelfTest {
                                                 messages: [.init(role: .user, text: CheckPrompt.user(sentences.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }))],
                                                 jsonSchema: CheckPrompt.schema, purpose: .check)
             print(String(format: "Check (incl. loading) %.1fs", Date().timeIntervalSince(t)))
-            if ProcessInfo.processInfo.environment["INKWELL_CHECK_TEXT"] != nil { print("Raw: \(raw)") }
+            if ProcessInfo.processInfo.environment["EMEND_CHECK_TEXT"] != nil { print("Raw: \(raw)") }
             guard let parsed = CheckPrompt.parse(raw, sentences: sentences) else { print("Unreadable:\n\(raw)"); return false }
             for (sid, list) in parsed.sorted(by: { $0.key < $1.key }) {
                 for i in list { print("  [\(sid)] \(i.kind.rawValue): \"\(i.original)\" → \"\(i.replacement)\"") }

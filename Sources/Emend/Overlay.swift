@@ -46,7 +46,7 @@ final class OverlayController {
 
     func clear() { update(segments: [], badge: nil) }
 
-    /// Takes the windows off screen entirely (Inkwell turned off or paused).
+    /// Takes the windows off screen entirely (Emend turned off or paused).
     func hideWindows() {
         ghost = nil
         update(segments: [], badge: nil)

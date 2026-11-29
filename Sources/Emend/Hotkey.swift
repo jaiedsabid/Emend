@@ -23,7 +23,7 @@ final class Hotkey: ObservableObject {
     var action: (() -> Void)?
 
     /// Apps that may already hold ⌥ Space. macOS doesn't report a clash between apps (the first to register gets the
-    /// key and the other stays silent), so Inkwell can only warn when one of them is running.
+    /// key and the other stays silent), so Emend can only warn when one of them is running.
     static let knownOptionSpaceApps: [(id: String, name: String)] = [
         ("com.runningwithcrayons.Alfred", "Alfred"), ("com.openai.chat", "ChatGPT"),
         ("com.raycast.macos", "Raycast"), ("com.anthropic.claudefordesktop", "Claude"),

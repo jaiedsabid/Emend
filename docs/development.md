@@ -1,6 +1,6 @@
-# Developing Inkwell
+# Developing Emend
 
-How to build, run and test Inkwell, and how the code fits together.
+How to build, run and test Emend, and how the code fits together.
 
 ## Requirements
 
@@ -12,9 +12,9 @@ How to build, run and test Inkwell, and how the code fits together.
 ## Build and run
 
 ```bash
-./build.sh                  # dist/Inkwell.app and dist/Inkwell.dmg (release build)
+./build.sh                  # dist/Emend.app and dist/Emend.dmg (release build)
 SKIP_DMG=1 ./build.sh       # the app only, faster
-open dist/Inkwell.app
+open dist/Emend.app
 swift build                 # debug build in .build/debug, for the command-line tools below
 ```
 
@@ -22,47 +22,47 @@ swift build                 # debug build in .build/debug, for the command-line 
 
 1. It runs `scripts/fetch_llama.sh`. That downloads the pinned llama.cpp framework (version and SHA-256 at the top of the script) into `Vendor/`, which is not committed.
 2. It runs `swift build -c release`. SwiftPM also fetches Sparkle, pinned in `Package.swift` and `Package.resolved`.
-3. It assembles `dist/Inkwell.app`: the binary, `llama.framework`, `Sparkle.framework` (without its XPC services, since the app isn't sandboxed), the icons, and an `Info.plist` written by the script. The version comes from `VERSION`, or from `INKWELL_VERSION` and `INKWELL_BUILD` when they're set.
+3. It assembles `dist/Emend.app`: the binary, `llama.framework`, `Sparkle.framework` (without its XPC services, since the app isn't sandboxed), the icons, and an `Info.plist` written by the script. The version comes from `VERSION`, or from `EMEND_VERSION` and `EMEND_BUILD` when they're set.
 4. It signs everything inside out (Sparkle's helpers, the frameworks, then the app) with the **Inkwell Signing** identity. If that identity doesn't exist, it signs ad hoc.
-5. Unless `SKIP_DMG=1` is set, `scripts/make_dmg.sh` makes `dist/Inkwell.dmg`: the app and an Applications shortcut on a background (`Resources/dmg-background.tiff`, drawn from `brand/dmg-background.html`). Finder sets the window layout; without Automation permission the image is still made, with a plain window.
+5. Unless `SKIP_DMG=1` is set, `scripts/make_dmg.sh` makes `dist/Emend.dmg`: the app and an Applications shortcut on a background (`Resources/dmg-background.tiff`, drawn from `brand/dmg-background.html`). Finder sets the window layout; without Automation permission the image is still made, with a plain window.
 6. With `NOTARY_PROFILE` set (and `SIGN_IDENTITY` a Developer ID certificate, `HARDENED=1`), it notarizes and staples the image. This needs an Apple Developer ID and has not been run yet.
 
 **Use the fixed signing identity.** With an ad hoc signature, macOS treats every build as a new app and asks for Accessibility again. Run `scripts/signing_identity.sh create` once on a new Mac, or import your backup of the identity.
 
-After a rebuild, quit Inkwell and open `dist/Inkwell.app` again: `pkill -x Inkwell; open dist/Inkwell.app`.
+After a rebuild, quit Emend and open `dist/Emend.app` again: `pkill -x Emend; open dist/Emend.app`.
 
 ## Command-line tools
 
-The same binary has a few development modes. Run them from `.build/debug/Inkwell` or `dist/Inkwell.app/Contents/MacOS/Inkwell`; the bundled one is needed where it says so.
+The same binary has a few development modes. Run them from `.build/debug/Emend` or `dist/Emend.app/Contents/MacOS/Emend`; the bundled one is needed where it says so.
 
 | Command | What it does |
 |---|---|
 | `--selftest` | Runs the built-in tests (rules, suggestions, parsing, settings). Prints `All passed` or the failures. Run it before every commit. |
 | `--snapshot DIR` | Renders the main screens to PNG files in DIR: suggestion cards, the Improve panel, the menu, settings panes, onboarding and stats. Run it from the bundled app to get the real icon in the images. |
 | `--localtest MODEL_ID` | Downloads a local model if needed (for example `gemma4-e2b`, `llama32-1b`), then runs a grammar check, a rewrite and about 20 realistic next-word cases through both suggestion paths. |
-| `INKWELL_CHECK_TEXT="…" … --localtest MODEL_ID` | Checks your own text instead and prints the model's raw reply, to see why a suggestion appears. |
+| `EMEND_CHECK_TEXT="…" … --localtest MODEL_ID` | Checks your own text instead and prints the model's raw reply, to see why a suggestion appears. |
 | `--evaltest MODEL_ID` | Scores the grammar pipeline on 60 sentences with mistakes and 30 correct ones (`EvalSet.swift`), then next-word suggestions on 26 cases. Use `configured` for the engine set in Settings. Run it after any change to a prompt or a safety check; it exits non-zero under 85% fixed, 95% kept or 80% right. |
 | `--aitest` | Runs a check and a rewrite against the AI engine set up in Settings. Cloud engines use your key and cost a little. |
 | `--models PROVIDER` | Lists the models a provider offers with your key (`anthropic`, `openai`, `gemini`, `openrouter`, `ollama`). |
 
 ## Logs and settings
 
-- **Diagnostic log:** `~/Library/Logs/Inkwell.log`. It records the app in front, the field type, issue counts and underline positions. It must never contain the user's text.
+- **Diagnostic log:** `~/Library/Logs/Emend.log`. It records the app in front, the field type, issue counts and underline positions. It must never contain the user's text.
 - **Settings:** `defaults read app.inkwell.mac`. Values are JSON-encoded, so string values appear as hex bytes.
-- **Data:** `~/Library/Application Support/Inkwell`, holding `Models/` (downloaded GGUF files) and `stats.json`.
+- **Data:** `~/Library/Application Support/Emend`, holding `Models/` (downloaded GGUF files) and `stats.json`.
 - **API keys:** login Keychain, service `app.inkwell.mac.apikey`, one item per provider.
 
 ## How the code fits together
 
-All sources are in `Sources/Inkwell`.
+All sources are in `Sources/Emend`.
 
 | File | Role |
 |---|---|
-| `InkwellApp.swift` | App start-up, the command-line modes, the Settings and onboarding windows, and the Dock icon while a window is open. |
+| `EmendApp.swift` | App start-up, the command-line modes, the Settings and onboarding windows, and the Dock icon while a window is open. |
 | `Coordinator.swift` | The heart. Polls the focused text field four times a second through Accessibility, feeds the text to the checker and the autocomplete, lays out underlines, and handles hover, accept, fix all and undo. |
 | `AX.swift` | Accessibility helpers: focused element, value, selection, word bounds, secure-field and search-field detection, and the Chromium/Electron switches. |
 | `Checker.swift` | Splits text into sentences and caches AI results per sentence. The grammar pass (`CorrectPrompt`) asks the model for each sentence corrected, diffs it into fixes and applies the safety checks; the optional style pass (`CheckPrompt`) adds clarity and tone rewrites. Merges spelling, local rules, punctuation rules and AI fixes, skips quoted email text, and remembers accepted fixes so a fixed sentence isn't checked again. |
-| `EditorPanel.swift` | The editor window for text Inkwell can't mark in place, and `GrammarService`, which checks a whole text in one go. |
+| `EditorPanel.swift` | The editor window for text Emend can't mark in place, and `GrammarService`, which checks a whole text in one go. |
 | `Vault.swift` | Encrypted local files (AES-GCM, key in the Keychain) for the opt-in fix history and writing memory; the fix topics; read aloud. |
 | `EvalSet.swift` | The sentences and cases with known answers behind `--evaltest`. |
 | `Rules.swift` | Instant offline English rules: doubled words, a/an, confused words, spacing, intro commas, wordy phrases. |
@@ -94,5 +94,5 @@ All sources are in `Sources/Inkwell`.
 - `brand/app-icon.svg` is the master icon. `brand/glyph-*.svg` are the glyphs, and `glyph-menubar.svg` is the menu bar template.
 - `scripts/make_icons.sh` renders `Resources/AppIcon.icns`, `Resources/MenuIcon*.png` and `brand/app-icon-1024.png` with headless Chrome.
 - `brand/brand-guide.html` covers colours, type, voice and usage.
-- The website is `site/` (one static page, with assets copied from `images/`). `scripts/deploy_site.sh` publishes it to the `gh-pages` branch, which GitHub Pages serves at https://jaiedsabid.github.io/Inkwell/.
+- The website is `site/` (one static page, with assets copied from `images/`). `scripts/deploy_site.sh` publishes it to the `gh-pages` branch, which GitHub Pages serves at https://jaiedsabid.github.io/Emend/.
 - README images live in `images/`. The banner and hero image were rendered from HTML with headless Chrome; the other screenshots come from `--snapshot`.

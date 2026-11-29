@@ -39,19 +39,19 @@ def notes_html(md: str) -> str:
 
 def main() -> None:
     version, build, dmg, signature, length, notes_file, out = sys.argv[1:8]
-    repo = sys.argv[8] if len(sys.argv) > 8 else "jaiedsabid/Inkwell"
+    repo = sys.argv[8] if len(sys.argv) > 8 else "jaiedsabid/Emend"
     name = dmg.split("/")[-1]
     with open(notes_file, encoding="utf-8") as f:
         notes = notes_html(f.read())
     feed = f"""<?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:dc="http://purl.org/dc/elements/1.1/">
   <channel>
-    <title>Inkwell</title>
+    <title>Emend</title>
     <link>https://github.com/{repo}</link>
-    <description>Inkwell updates</description>
+    <description>Emend updates</description>
     <language>en</language>
     <item>
-      <title>Inkwell {version}</title>
+      <title>Emend {version}</title>
       <pubDate>{formatdate(usegmt=True)}</pubDate>
       <sparkle:version>{build}</sparkle:version>
       <sparkle:shortVersionString>{version}</sparkle:shortVersionString>

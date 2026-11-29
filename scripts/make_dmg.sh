@@ -1,12 +1,12 @@
 #!/bin/bash
-# Makes the disk image people download: Inkwell and an Applications shortcut on a background that says what to do.
+# Makes the disk image people download: Emend and an Applications shortcut on a background that says what to do.
 #
-#   scripts/make_dmg.sh dist/Inkwell.app dist/Inkwell.dmg
+#   scripts/make_dmg.sh dist/Emend.app dist/Emend.dmg
 #
 # The window layout is set by asking Finder; if that isn't allowed (no Automation permission, or no login session), the
 # image is still made, just with Finder's plain window.
 set -euo pipefail
-APP="$1"; OUT="$2"; VOL="Inkwell"
+APP="$1"; OUT="$2"; VOL="Emend"
 cd "$(dirname "$0")/.."
 STAGE="$(mktemp -d)"; RW="$(mktemp -u).dmg"
 trap 'rm -rf "$STAGE" "$RW"' EXIT
@@ -33,7 +33,7 @@ tell application "Finder"
     set icon size of opts to 112
     set text size of opts to 13
     set background picture of opts to file ".background:background.tiff"
-    set position of item "Inkwell.app" of container window to {170, 220}
+    set position of item "Emend.app" of container window to {170, 220}
     set position of item "Applications" of container window to {490, 220}
     update without registering applications
     delay 1

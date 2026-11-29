@@ -3,7 +3,7 @@ import Combine
 import SwiftUI
 
 @main
-struct InkwellApp: App {
+struct EmendApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
     var body: some Scene {
@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppDelegate.shared = self
+        if AppFolder.adoptNewName() { exit(0) }
         if CommandLine.arguments.contains("--selftest") { exit(SelfTest.run() ? 0 : 1) }
         if let i = CommandLine.arguments.firstIndex(of: "--localtest"), i + 1 < CommandLine.arguments.count {
             let id = CommandLine.arguments[i + 1]
@@ -119,7 +120,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let pane { SettingsNav.shared.pane = pane }
         if settingsWindow == nil {
             let w = NSWindow(contentViewController: NSHostingController(rootView: SettingsView()))
-            w.title = "Inkwell Settings"
+            w.title = "Emend Settings"
             w.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
             w.toolbarStyle = .unified
             w.isReleasedWhenClosed = false
@@ -143,7 +144,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if onboardingWindow == nil {
             let view = OnboardingView(finish: { [weak self] in self?.onboardingWindow?.close() })
             let w = NSWindow(contentViewController: NSHostingController(rootView: view))
-            w.title = "Welcome to Inkwell"
+            w.title = "Welcome to Emend"
             w.styleMask = [.titled, .closable, .fullSizeContentView]
             w.titlebarAppearsTransparent = true
             w.titleVisibility = .hidden

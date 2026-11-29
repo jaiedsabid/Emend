@@ -105,7 +105,7 @@ struct MenuContent: View {
             .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("Inkwell").font(.system(size: 14, weight: .semibold))
+                Text("Emend").font(.system(size: 14, weight: .semibold))
                 HStack(spacing: 5) {
                     Circle().fill(status.color).frame(width: 7, height: 7)
                     Text(status.text).font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(1)
@@ -114,7 +114,7 @@ struct MenuContent: View {
             Spacer(minLength: 8)
             Toggle("Check writing everywhere", isOn: Binding(get: { settings.enabled }, set: { settings.enabled = $0; if $0 { settings.pausedUntil = nil } }))
                 .toggleStyle(.switch).labelsHidden().controlSize(.small)
-                .help(settings.enabled ? "Turn Inkwell off everywhere" : "Turn Inkwell on")
+                .help(settings.enabled ? "Turn Emend off everywhere" : "Turn Emend on")
         }
     }
 
@@ -145,7 +145,7 @@ struct MenuContent: View {
 
     private var offState: some View {
         VStack(spacing: 10) {
-            Text("Inkwell isn't checking anything. Turn it on to get suggestions in every app.")
+            Text("Emend isn't checking anything. Turn it on to get suggestions in every app.")
                 .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             Button("Turn on") { settings.enabled = true; settings.pausedUntil = nil }
@@ -159,7 +159,7 @@ struct MenuContent: View {
     private var pausedState: some View {
         VStack(spacing: 10) {
             Image(systemName: "pause.circle.fill").font(.system(size: 26)).foregroundStyle(.orange)
-            Text("Paused. Inkwell comes back on by itself, or you can resume now.")
+            Text("Paused. Emend comes back on by itself, or you can resume now.")
                 .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             Button("Resume now") { settings.resume() }
@@ -174,7 +174,7 @@ struct MenuContent: View {
 
     private var notice: Notice? {
         if coordinator.state == .needsPermission {
-            return Notice(symbol: "lock.shield.fill", color: .orange, text: "Allow Accessibility so Inkwell can read what you type.", button: "Allow") {
+            return Notice(symbol: "lock.shield.fill", color: .orange, text: "Allow Accessibility so Emend can read what you type.", button: "Allow") {
                 closeMenu(); AppDelegate.shared?.showOnboarding()
             }
         }
@@ -362,7 +362,7 @@ struct MenuContent: View {
         .accessibilityHint("Shortcut \(settings.hotkey.label)")
     }
 
-    /// For apps where Inkwell can't draw its lines: check the text in Inkwell's own window.
+    /// For apps where Emend can't draw its lines: check the text in Emend's own window.
     private var editorButton: some View {
         Button { closeMenu(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { EditorController.shared.open() } } label: {
             HStack {

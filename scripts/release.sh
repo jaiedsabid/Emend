@@ -1,5 +1,5 @@
 #!/bin/bash
-# Makes an Inkwell release. main is protected (no direct pushes), so a release goes through a pull request.
+# Makes an Emend release. main is protected (no direct pushes), so a release goes through a pull request.
 #
 #   scripts/release.sh 0.2.0            prepare: on a release/0.2.0 branch, update the changelog and VERSION, commit, and build
 #                                       and sign the DMG and the update feed (nothing leaves this Mac)
@@ -16,8 +16,8 @@ VERSION="${1:-}"
 MODE="${2:-}"
 TAG="v$VERSION"
 BRANCH="release/$VERSION"
-DMG="dist/Inkwell-$VERSION.dmg"
-REPO="${INKWELL_REPO:-jaiedsabid/Inkwell}"
+DMG="dist/Emend-$VERSION.dmg"
+REPO="${EMEND_REPO:-jaiedsabid/Emend}"
 
 die() { echo "release: $*" >&2; exit 1; }
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || die "usage: scripts/release.sh <major.minor.patch> [--publish | --publish-only]"
@@ -34,7 +34,7 @@ publish() {
     git show-ref -q "refs/heads/$BRANCH" || die "branch $BRANCH doesn't exist; prepare the release first"
     git rev-parse -q --verify "refs/tags/$TAG" >/dev/null && die "tag $TAG already exists"
     [ -f "$DMG" ] || die "$DMG is missing; prepare the release first"
-    grep -q "Inkwell-$VERSION.dmg" dist/appcast.xml 2>/dev/null || die "dist/appcast.xml isn't for $VERSION; prepare the release first"
+    grep -q "Emend-$VERSION.dmg" dist/appcast.xml 2>/dev/null || die "dist/appcast.xml isn't for $VERSION; prepare the release first"
     local tree; tree="$(git rev-parse "$BRANCH^{tree}")"
 
     # Into main by pull request.
@@ -50,7 +50,7 @@ publish() {
     # The DMG was built from the release branch: main must now hold exactly that tree.
     [ "$(git rev-parse 'HEAD^{tree}')" == "$tree" ] || die "main after the merge differs from $BRANCH; rebuild with scripts/release.sh $VERSION"
     git branch -q -D "$BRANCH" 2>/dev/null || true
-    git tag -a "$TAG" -m "Inkwell $VERSION"
+    git tag -a "$TAG" -m "Emend $VERSION"
     git push -q origin "$TAG"
 
     local body; body="$(mktemp)"
@@ -59,15 +59,15 @@ publish() {
         echo
         echo "### Install"
         echo
-        echo "Download \`Inkwell-$VERSION.dmg\` below, open it and drag Inkwell to Applications. Needs macOS 15 or later on Apple silicon."
+        echo "Download \`Emend-$VERSION.dmg\` below, open it and drag Emend to Applications. Needs macOS 15 or later on Apple silicon."
         echo "Releases aren't notarized yet, so macOS asks you to confirm once: see [Install](https://github.com/$REPO#install)."
         echo
         echo "SHA-256: \`$(cut -d' ' -f1 "$DMG.sha256")\`"
     } > "$body"
     # appcast.xml rides along: the app reads it from the latest release.
-    # Inkwell.dmg, a copy under a fixed name, so …/releases/latest/download/Inkwell.dmg is always the newest (the website uses it).
-    cp "$DMG" dist/Inkwell.dmg
-    gh release create "$TAG" "$DMG" "$DMG.sha256" dist/appcast.xml dist/Inkwell.dmg --repo "$REPO" --title "Inkwell $VERSION" --notes-file "$body" --verify-tag
+    # Emend.dmg, a copy under a fixed name, so …/releases/latest/download/Emend.dmg is always the newest (the website uses it).
+    cp "$DMG" dist/Emend.dmg
+    gh release create "$TAG" "$DMG" "$DMG.sha256" dist/appcast.xml dist/Emend.dmg --repo "$REPO" --title "Emend $VERSION" --notes-file "$body" --verify-tag
     rm -f "$body"
     echo "Published $TAG: https://github.com/$REPO/releases/tag/$TAG"
 }
@@ -110,10 +110,10 @@ git commit -q -m "Release $VERSION"
 # Build number: the commit count, so it always goes up (Sparkle compares it to decide what's newer). The squash merge
 # adds exactly one commit to main, so main has the same count once the release is merged.
 BUILD="$(git rev-list --count HEAD)"
-INKWELL_VERSION="$VERSION" INKWELL_BUILD="$BUILD" ./build.sh
-mv dist/Inkwell.dmg "$DMG"
-(cd dist && shasum -a 256 "Inkwell-$VERSION.dmg" > "Inkwell-$VERSION.dmg.sha256")
-codesign --verify --deep --strict dist/Inkwell.app && echo "Signature OK"
+EMEND_VERSION="$VERSION" EMEND_BUILD="$BUILD" ./build.sh
+mv dist/Emend.dmg "$DMG"
+(cd dist && shasum -a 256 "Emend-$VERSION.dmg" > "Emend-$VERSION.dmg.sha256")
+codesign --verify --deep --strict dist/Emend.app && echo "Signature OK"
 
 # Sparkle feed: sign the DMG with the update key in the login Keychain (account "inkwell") and describe it.
 SIGN_UPDATE="$(find .build/artifacts -type f -name sign_update -path '*Sparkle/bin/*' | head -1)"

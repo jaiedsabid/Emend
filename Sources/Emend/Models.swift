@@ -260,7 +260,7 @@ enum Theme {
     static let blue = NSColor(srgbRed: 0.23, green: 0.51, blue: 0.96, alpha: 1)
     static let purple = NSColor(srgbRed: 0.62, green: 0.35, blue: 0.95, alpha: 1)
     /// Brand "Nib" blue (#3446E0); lighter (#5463F0) on dark backgrounds so it keeps its contrast.
-    static let accentNS = NSColor(name: "InkwellNib") { a in
+    static let accentNS = NSColor(name: "EmendNib") { a in
         a.bestMatch(from: [.darkAqua, .vibrantDark]) != nil
             ? NSColor(srgbRed: 0x54 / 255, green: 0x63 / 255, blue: 0xF0 / 255, alpha: 1)
             : NSColor(srgbRed: 0x34 / 255, green: 0x46 / 255, blue: 0xE0 / 255, alpha: 1)
@@ -272,14 +272,14 @@ import SwiftUI
 
 /// Accent-filled button that stays colored in panels that never become key (system prominent buttons turn gray there).
 extension Theme {
-    /// Text colours for Inkwell's floating cards. They sit over other apps, where the system's dimmed "secondary"
+    /// Text colours for Emend's floating cards. They sit over other apps, where the system's dimmed "secondary"
     /// greys (and anything that blends with what's behind) wash out, so these are plain label colour at set strengths.
     static let cardText = Color(nsColor: .labelColor)
     static let cardTextSoft = Color(nsColor: .labelColor).opacity(0.78)
     static let cardTextFaint = Color(nsColor: .labelColor).opacity(0.62)
     /// Brand blue for text: the usual accent is too dark to read as small text on a dark card, so dark mode gets a
     /// lighter one (#99A4FF, about 7:1 on the card; light mode keeps #3446E0, about 7:1 on white).
-    static let link = Color(nsColor: NSColor(name: "InkwellLink") { a in
+    static let link = Color(nsColor: NSColor(name: "EmendLink") { a in
         a.bestMatch(from: [.darkAqua, .vibrantDark]) != nil
             ? NSColor(srgbRed: 0.60, green: 0.64, blue: 1.0, alpha: 1) : NSColor(srgbRed: 0.204, green: 0.275, blue: 0.878, alpha: 1)
     })
@@ -332,7 +332,7 @@ struct SecondaryButtonStyle: ButtonStyle {
     }
 }
 
-/// The Inkwell glyph (a nib writing a squiggle) as a tintable image, from the bundled menu bar template.
+/// The Emend glyph (a nib writing a squiggle) as a tintable image, from the bundled menu bar template.
 struct BrandGlyph: View {
     var size: CGFloat = 16
     private static let image = Bundle.main.image(forResource: "MenuIcon")

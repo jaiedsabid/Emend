@@ -99,9 +99,9 @@ struct GeneralPane: View {
             Section {
                 Toggle(isOn: Binding(get: { settings.enabled }, set: { settings.enabled = $0; if $0 { settings.pausedUntil = nil } })) {
                     Text("Check my writing everywhere")
-                    Text("Turn off to stop Inkwell in every app. You can also do this from the menu bar.")
+                    Text("Turn off to stop Emend in every app. You can also do this from the menu bar.")
                 }
-                Toggle("Open Inkwell when I log in", isOn: Binding(get: { settings.launchAtLogin }, set: { settings.launchAtLogin = $0 }))
+                Toggle("Open Emend when I log in", isOn: Binding(get: { settings.launchAtLogin }, set: { settings.launchAtLogin = $0 }))
             }
             Section("Shortcut") {
                 LabeledContent {
@@ -114,12 +114,12 @@ struct GeneralPane: View {
                     ShortcutRecorder(shortcut: $settings.editorHotkey, target: .editor, fallback: Shortcut(keyCode: 49, modifiers: UInt32(4096 | 2048), key: "Space"))
                 } label: {
                     Text("Open the editor")
-                    Text("A window to check and fix text from apps where Inkwell can't show its lines. It opens with your selection, and ⌘↩ puts the result back.")
+                    Text("A window to check and fix text from apps where Emend can't show its lines. It opens with your selection, and ⌘↩ puts the result back.")
                 }
             }
             Section {
                 Toggle(isOn: $settings.fieldButton) {
-                    Text("Show the Inkwell button in text fields")
+                    Text("Show the Emend button in text fields")
                     Text("A small button in the corner of the field you're typing in, to rewrite, translate or open the editor with a click. You can hide it per app from its menu.")
                 }
             } header: { Text("Button") }
@@ -131,7 +131,7 @@ struct GeneralPane: View {
                     Text("Relaxed").tag(1.2)
                 } label: {
                     Text("Check speed")
-                    Text("How soon Inkwell checks after you stop typing. Fast feels instant; Relaxed uses less AI and battery.")
+                    Text("How soon Emend checks after you stop typing. Fast feels instant; Relaxed uses less AI and battery.")
                 }
                 .pickerStyle(.segmented)
             }
@@ -144,7 +144,7 @@ struct GeneralPane: View {
                     }
                 } label: {
                     Text("Accessibility access")
-                    Text("Lets Inkwell see the text field you're typing in and apply fixes. Password fields are always skipped.")
+                    Text("Lets Emend see the text field you're typing in and apply fixes. Password fields are always skipped.")
                 }
                 if !trusted { PermissionHelp().frame(maxWidth: .infinity, alignment: .leading) }
             }
@@ -152,16 +152,16 @@ struct GeneralPane: View {
                 LabeledContent {
                     Button("Check for Updates…") { updater.checkForUpdates() }.disabled(!updater.canCheck)
                 } label: {
-                    Text("Inkwell \(Self.version)")
+                    Text("Emend \(Self.version)")
                     if let d = updater.lastChecked {
                         Text("Last checked \(d.formatted(.relative(presentation: .named))).")
                     } else {
-                        Text("New versions come from github.com/jaiedsabid/Inkwell.")
+                        Text("New versions come from github.com/jaiedsabid/Emend.")
                     }
                 }
                 Toggle(isOn: $updater.checksAutomatically) {
                     Text("Check for updates automatically")
-                    Text("Once a day. Inkwell asks before installing anything.")
+                    Text("Once a day. Emend asks before installing anything.")
                 }
             }
             Section {
@@ -178,7 +178,7 @@ struct GeneralPane: View {
             Section("About") {
                 LabeledContent("Version", value: Self.version)
                 LabeledContent("Source and releases") {
-                    Link("github.com/jaiedsabid/Inkwell", destination: URL(string: "https://github.com/jaiedsabid/Inkwell")!)
+                    Link("github.com/jaiedsabid/Emend", destination: URL(string: "https://github.com/jaiedsabid/Emend")!)
                 }
             }
         }
@@ -190,7 +190,7 @@ extension GeneralPane {
     static func exportSettings() {
         guard let data = AppSettings.exportData() else { return }
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "Inkwell settings.plist"
+        panel.nameFieldStringValue = "Emend settings.plist"
         panel.allowedContentTypes = [.propertyList]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         try? data.write(to: url, options: .atomic)
@@ -203,11 +203,11 @@ extension GeneralPane {
         let alert = NSAlert()
         if let n = AppSettings.importData(data) {
             alert.messageText = "Imported \(n) settings"
-            alert.informativeText = "Inkwell restarts now to load them."
+            alert.informativeText = "Emend restarts now to load them."
             alert.runModal()
             AX.relaunch()
         } else {
-            alert.messageText = "That isn't an Inkwell settings file"
+            alert.messageText = "That isn't an Emend settings file"
             alert.runModal()
         }
     }
@@ -232,7 +232,7 @@ struct WritingPane: View {
                 LanguagePicker(code: $settings.languageCode)
                 Toggle(isOn: $settings.autoDetectLanguage) {
                     Text("Detect language automatically")
-                    Text("If you write in another language, Inkwell checks it in that language.")
+                    Text("If you write in another language, Emend checks it in that language.")
                 }
             }
             Section {
@@ -298,7 +298,7 @@ struct WritingPane: View {
                 }
                 Toggle(isOn: $settings.fluency) {
                     Text("Suggest clearer sentences")
-                    Text("Blue lines offer a clearer or shorter version of a whole sentence. Off, Inkwell marks mistakes only.")
+                    Text("Blue lines offer a clearer or shorter version of a whole sentence. Off, Emend marks mistakes only.")
                 }
                 Toggle(isOn: $settings.toneCheck) {
                     Text("Check tone")
@@ -358,7 +358,7 @@ struct WritingPane: View {
                         ForEach(WritingLanguage.all.filter { $0.code != settings.languageCode }) { Text($0.name).tag($0.code) }
                     } label: {
                         Text("My other language")
-                        Text("Type a word in it mid-sentence and Inkwell offers the word in the language you're writing. Tab swaps it in.")
+                        Text("Type a word in it mid-sentence and Emend offers the word in the language you're writing. Tab swaps it in.")
                     }
                     if settings.engine != .local {
                         Toggle(isOn: $settings.localSuggestions) {
@@ -375,7 +375,7 @@ struct WritingPane: View {
             } header: {
                 Text("Next-word suggestions")
             } footer: {
-                Text("Uses your live-checking model. Works at the end of a line, in any app where Inkwell is on.")
+                Text("Uses your live-checking model. Works at the end of a line, in any app where Emend is on.")
             }
             Section {
                 ForEach(IssueKind.allCases.filter { $0 != .tone }) { kind in
@@ -680,7 +680,7 @@ struct AppsPane: View {
             } header: {
                 Text("Websites")
             } footer: {
-                Text("Add a website to switch Inkwell off there or to give it its own instructions. Works in Safari, Chrome, Edge, Brave, Arc and other browsers. Subdomains are included.")
+                Text("Add a website to switch Emend off there or to give it its own instructions. Works in Safari, Chrome, Edge, Brave, Arc and other browsers. Subdomains are included.")
             }
         }
     }
@@ -690,7 +690,7 @@ struct AppsPane: View {
         if let host = URL(string: s.contains("://") ? s : "https://" + s)?.host { s = host }
         if s.hasPrefix("www.") { s = String(s.dropFirst(4)) }
         guard !s.isEmpty else { return }
-        // Listed with checking on; the switch on its row turns Inkwell off there.
+        // Listed with checking on; the switch on its row turns Emend off there.
         settings.listedSites.insert(s)
         expanded = "site:" + s
         newSite = ""
@@ -758,7 +758,7 @@ struct PrivacyPane: View {
                 PrivacyRow(symbol: "internaldrive", title: "Spelling is checked on your Mac",
                            detail: settings.engine != .cloud || settings.provider.isLocal
                                ? "Grammar and rewrites also run on your Mac. Nothing is sent anywhere."
-                               : "For grammar and rewrites, only the sentences being checked are sent to \(settings.provider.label), using your key. Inkwell has no servers and keeps no copy.")
+                               : "For grammar and rewrites, only the sentences being checked are sent to \(settings.provider.label), using your key. Emend has no servers and keeps no copy.")
                 PrivacyRow(symbol: "key.fill", title: "Your API key stays in the Keychain", detail: "It's only sent to your provider.")
             }
         }
@@ -809,7 +809,7 @@ struct PromptsPane: View {
                             }
                             .buttonStyle(.plain).help("Delete")
                         }
-                        TextField("", text: $p.instruction, prompt: Text("What should Inkwell do?"), axis: .vertical)
+                        TextField("", text: $p.instruction, prompt: Text("What should Emend do?"), axis: .vertical)
                             .textFieldStyle(.plain).labelsHidden().foregroundStyle(.secondary).lineLimit(1...4)
                     }
                     .padding(.vertical, 4)
@@ -849,7 +849,7 @@ struct PromptsPane: View {
             } header: {
                 Text("Snippets")
             } footer: {
-                Text("Type a snippet's code in any app and Inkwell offers its text; Tab swaps it in. Start codes with a symbol, like ;sig or ;addr, so they never match a real word. Needs next-word suggestions to be on.")
+                Text("Type a snippet's code in any app and Emend offers its text; Tab swaps it in. Start codes with a symbol, like ;sig or ;addr, so they never match a real word. Needs next-word suggestions to be on.")
             }
         }
     }
@@ -1155,7 +1155,7 @@ struct AppExtras: View {
                 get: { !settings.noSuggestionApps.contains(appID) },
                 set: { if $0 { settings.noSuggestionApps.remove(appID) } else { settings.noSuggestionApps.insert(appID) } }))
             if settings.fieldButton {
-                Toggle("Show the Inkwell button", isOn: Binding(
+                Toggle("Show the Emend button", isOn: Binding(
                     get: { !settings.noFieldButtonApps.contains(appID) },
                     set: { if $0 { settings.noFieldButtonApps.remove(appID) } else { settings.noFieldButtonApps.insert(appID) } }))
             }

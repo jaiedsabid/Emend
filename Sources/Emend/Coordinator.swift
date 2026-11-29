@@ -74,7 +74,7 @@ final class Coordinator: ObservableObject {
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             MainActor.assumeIsolated {
                 if let app, AX.isTrusted { AX.prepare(app: app) }
-                // Opening the card's own menu can bring Inkwell forward; that isn't leaving the card.
+                // Opening the card's own menu can bring Emend forward; that isn't leaving the card.
                 if app?.processIdentifier != ProcessInfo.processInfo.processIdentifier { self?.card.hide() }
             }
         }

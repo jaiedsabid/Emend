@@ -1,5 +1,5 @@
 #!/bin/bash
-# The fixed identity every Inkwell build is signed with, so macOS sees each update as the same app.
+# The fixed identity every Emend build is signed with, so macOS sees each update as the same app.
 #
 #   scripts/signing_identity.sh create          make the identity in your login keychain (once)
 #   scripts/signing_identity.sh show            say whether it exists, and print its fingerprint

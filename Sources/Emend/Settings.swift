@@ -255,10 +255,10 @@ final class AppSettings: ObservableObject {
     @Published var suggestionsPausedUntil: Date? { didSet { save("suggestionsPausedUntil", suggestionsPausedUntil) } }
     /// The user's own instructions per app (bundle identifier), for suggestions and rewrites: "Keep it short in Slack."
     @Published var appInstructions: [String: String] { didSet { save("appInstructions", appInstructions) } }
-    /// Apps (bundle identifiers) where only one half of Inkwell is off.
+    /// Apps (bundle identifiers) where only one half of Emend is off.
     @Published var noGrammarApps: Set<String> { didSet { save("noGrammarApps", noGrammarApps) } }
     @Published var noSuggestionApps: Set<String> { didSet { save("noSuggestionApps", noSuggestionApps) } }
-    /// Opens the editor window, for text Inkwell can't change in place.
+    /// Opens the editor window, for text Emend can't change in place.
     @Published var editorHotkey: Shortcut { didSet { save("editorHotkey", editorHotkey) } }
     /// Keeps the fixes you accept (with the words before and after), encrypted on this Mac, for history and practice.
     @Published var keepHistory: Bool { didSet { save("keepHistory", keepHistory) } }
@@ -295,13 +295,13 @@ final class AppSettings: ObservableObject {
     /// The language explanations are written in; empty means the language being checked.
     @Published var explainLanguageCode: String { didSet { save("explainLanguageCode", explainLanguageCode) } }
     @Published var memoryExcludedSites: Set<String> { didSet { save("memoryExcludedSites", memoryExcludedSites) } }
-    /// Websites the user added to give them their own settings, without switching Inkwell off there.
+    /// Websites the user added to give them their own settings, without switching Emend off there.
     @Published var listedSites: Set<String> { didSet { save("listedSites", listedSites) } }
     /// Instructions per website (host), like the ones per app.
     @Published var siteInstructions: [String: String] { didSet { save("siteInstructions", siteInstructions) } }
     /// Built-in actions (by title) hidden from the Improve panel.
     @Published var hiddenActions: Set<String> { didSet { save("hiddenActions", hiddenActions) } }
-    /// Shows a small Inkwell button in the corner of the field being typed in.
+    /// Shows a small Emend button in the corner of the field being typed in.
     @Published var fieldButton: Bool { didSet { save("fieldButton", fieldButton) } }
     @Published var noFieldButtonApps: Set<String> { didSet { save("noFieldButtonApps", noFieldButtonApps) } }
     /// Shows synonyms when one word is selected.
@@ -441,7 +441,7 @@ final class AppSettings: ObservableObject {
     // MARK: Derived
 
     var isPaused: Bool { (pausedUntil ?? .distantPast) > Date() }
-    /// True when Inkwell should check text right now.
+    /// True when Emend should check text right now.
     var isActive: Bool { enabled && !isPaused }
     var language: WritingLanguage { WritingLanguage.find(languageCode) }
 
@@ -476,7 +476,7 @@ final class AppSettings: ObservableObject {
         set {
             objectWillChange.send()
             do { if newValue { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } }
-            catch { NSLog("Inkwell: launch at login failed: \(error)") }
+            catch { NSLog("Emend: launch at login failed: \(error)") }
         }
     }
 }

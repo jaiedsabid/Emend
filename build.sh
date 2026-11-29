@@ -1,18 +1,18 @@
 #!/bin/bash
-# Builds Inkwell.app (+ Inkwell.dmg) using only Command Line Tools.
+# Builds Emend.app (+ Emend.dmg) using only Command Line Tools.
 set -euo pipefail
 cd "$(dirname "$0")"
 scripts/fetch_llama.sh
 swift build -c release
-VERSION="${INKWELL_VERSION:-$(tr -d ' \n' < VERSION 2>/dev/null || echo 0.0.0)}"
-BUILD="${INKWELL_BUILD:-1}"
-APP=dist/Inkwell.app
+VERSION="${EMEND_VERSION:-$(tr -d ' \n' < VERSION 2>/dev/null || echo 0.0.0)}"
+BUILD="${EMEND_BUILD:-1}"
+APP=dist/Emend.app
 rm -rf dist && mkdir -p $APP/Contents/MacOS $APP/Contents/Resources
-cp .build/release/Inkwell $APP/Contents/MacOS/Inkwell
+cp .build/release/Emend $APP/Contents/MacOS/Emend
 # The local model engine
 mkdir -p $APP/Contents/Frameworks
 ditto Vendor/llama.xcframework/macos-arm64_x86_64/llama.framework $APP/Contents/Frameworks/llama.framework
-# Sparkle, for software updates. Inkwell isn't sandboxed, so Sparkle's XPC services aren't needed.
+# Sparkle, for software updates. Emend isn't sandboxed, so Sparkle's XPC services aren't needed.
 SPARKLE="$(find .build/artifacts -type d -name Sparkle.framework -path '*macos-*' | head -1)"
 [ -n "$SPARKLE" ] || { echo "Sparkle.framework not found in .build/artifacts; run swift package resolve." >&2; exit 1; }
 ditto "$SPARKLE" $APP/Contents/Frameworks/Sparkle.framework
@@ -21,10 +21,10 @@ cat > $APP/Contents/Info.plist <<PL
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleName</key><string>Inkwell</string>
-<key>CFBundleDisplayName</key><string>Inkwell</string>
+<key>CFBundleName</key><string>Emend</string>
+<key>CFBundleDisplayName</key><string>Emend</string>
 <key>CFBundleIdentifier</key><string>app.inkwell.mac</string>
-<key>CFBundleExecutable</key><string>Inkwell</string>
+<key>CFBundleExecutable</key><string>Emend</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>$VERSION</string>
@@ -36,7 +36,7 @@ cat > $APP/Contents/Info.plist <<PL
 <key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
 <key>NSHumanReadableCopyright</key><string>© 2026 Jaied Al Sabid. MIT License.</string>
-<key>SUFeedURL</key><string>https://github.com/jaiedsabid/Inkwell/releases/latest/download/appcast.xml</string>
+<key>SUFeedURL</key><string>https://github.com/jaiedsabid/Emend/releases/latest/download/appcast.xml</string>
 <key>SUPublicEDKey</key><string>5Y3IRyxg6tWBWf7juKrrMHcM2Arxkxceb8KqhhKMWk4=</string>
 <key>SUEnableAutomaticChecks</key><true/>
 <key>SUAllowsAutomaticUpdates</key><false/>
@@ -63,14 +63,14 @@ codesign --force $RUNTIME --sign "${IDENTITY:--}" $APP
 if [ -n "$IDENTITY" ]; then echo "Signed with the fixed identity $IDENTITY"
 else echo "Signed ad hoc: macOS asks for Accessibility again after every build. Run scripts/signing_identity.sh create for a fixed identity." >&2; fi
 if [ "${SKIP_DMG:-0}" != "1" ]; then
-  scripts/make_dmg.sh $APP dist/Inkwell.dmg
+  scripts/make_dmg.sh $APP dist/Emend.dmg
   # Optional: notarize, for people with an Apple Developer ID. Set SIGN_IDENTITY to the "Developer ID Application"
   # certificate, HARDENED=1, and NOTARY_PROFILE to a profile saved with `xcrun notarytool store-credentials`.
   if [ -n "${NOTARY_PROFILE:-}" ]; then
-    codesign --force --sign "$IDENTITY" dist/Inkwell.dmg
-    xcrun notarytool submit dist/Inkwell.dmg --keychain-profile "$NOTARY_PROFILE" --wait
-    xcrun stapler staple dist/Inkwell.dmg
-    echo "Notarized and stapled dist/Inkwell.dmg"
+    codesign --force --sign "$IDENTITY" dist/Emend.dmg
+    xcrun notarytool submit dist/Emend.dmg --keychain-profile "$NOTARY_PROFILE" --wait
+    xcrun stapler staple dist/Emend.dmg
+    echo "Notarized and stapled dist/Emend.dmg"
   fi
 fi
 echo "Built: $APP (version $VERSION, build $BUILD)"

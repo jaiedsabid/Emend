@@ -1,0 +1,35 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+/* README and website banner. Render at 1600x520, 2x:
+   chrome --headless --screenshot=images/banner.png --window-size=1600,520 --force-device-scale-factor=2 brand/banner.html */
+*{margin:0;box-sizing:border-box}
+body{width:1600px;height:520px;overflow:hidden;font-family:-apple-system,system-ui,sans-serif;color:#fff;position:relative;
+ background:radial-gradient(ellipse 760px 520px at 1270px 230px,#2a36b0 0%,#161b62 45%,rgba(11,14,46,0) 80%),
+            radial-gradient(ellipse 500px 300px at 0 520px,#1a2070 0%,rgba(11,14,46,0) 75%),#0b0e2e}
+.left{position:absolute;left:60px;top:66px;width:860px}
+.name{display:flex;align-items:center;gap:34px;margin-left:-10px}
+.name img{width:124px;height:124px;filter:drop-shadow(0 14px 22px rgba(0,0,0,.45))}
+.name h1{font-size:112px;font-weight:700;letter-spacing:-4px;line-height:1}
+p{margin-top:46px;font-size:34px;line-height:1.4;color:#d5d8f0;letter-spacing:-.4px}
+.tags{margin-top:36px;display:flex;gap:12px}
+.tags span{font-size:19px;font-weight:600;padding:11px 19px;border-radius:24px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14)}
+.big{position:absolute;left:1140px;top:86px;width:270px;height:270px;transform:rotate(-5deg);filter:drop-shadow(0 30px 40px rgba(0,0,0,.5))}
+.key,.pill{position:absolute;background:#1a1f4f;border:1px solid rgba(255,255,255,.16);box-shadow:0 14px 30px rgba(0,0,0,.4)}
+.key{font:700 27px ui-monospace,Menlo,monospace;padding:14px 20px;border-radius:14px}
+.pill{font-size:21px;font-weight:500;padding:15px 20px;border-radius:14px;white-space:nowrap}
+.del{color:#f0605d;text-decoration:line-through}
+.ins{color:#9aa5ff;font-weight:700;background:rgba(84,99,240,.3);border-radius:5px;padding:1px 5px}
+.wavy{text-decoration:underline wavy #F04545;text-underline-offset:5px;text-decoration-skip-ink:none}
+.ghost{color:rgba(255,255,255,.45)}
+.tab{font-size:12px;border:1px solid rgba(255,255,255,.35);border-radius:5px;padding:1px 6px;color:rgba(255,255,255,.6);margin-left:6px;vertical-align:2px}
+</style></head><body>
+<div class="left">
+  <div class="name"><img src="app-icon.svg"><h1>Emend</h1></div>
+  <p>Grammar fixes, rewrites and next-word suggestions in every Mac app. Private, with the AI you choose.</p>
+  <div class="tags"><span>Inline fixes</span><span>Rewrite anything</span><span>Next-word suggestions</span><span>Runs on your Mac</span></div>
+</div>
+<img class="big" src="app-icon.svg">
+<div class="key" style="left:1000px;top:98px;transform:rotate(-8deg)">⌥ Space</div>
+<div class="key" style="left:1430px;top:130px;transform:rotate(7deg)">Tab ⇥</div>
+<div class="pill" style="left:906px;top:370px;transform:rotate(-2deg)">She <span class="del">dont</span> <span class="ins">doesn’t</span> mind the <span class="wavy">wether</span></div>
+<div class="pill" style="left:1130px;top:442px;transform:rotate(3deg)">Let me know if you have any <span class="ghost">questions.</span><span class="tab">tab</span></div>
+</body></html>

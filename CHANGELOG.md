@@ -1,8 +1,12 @@
 # Changelog
 
-All notable changes to Inkwell are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
+All notable changes to Emend (called Inkwell up to 0.3.0) are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+### Changed
+
+- Inkwell is now called **Emend**. Nothing else changes: the update installs over the old app, and your settings, API keys, dictionary, models, stats and the Accessibility permission are kept. The app renames itself to Emend.app and restarts once, and the data folder moves to `~/Library/Application Support/Emend` on first launch. Entries below this one use the old name.
 
 ### Fixed
 
@@ -103,8 +107,8 @@ All notable changes to Inkwell are listed here. The format follows [Keep a Chang
 - **Privacy defaults.** Password fields are never read; password managers and terminals are off by default; no analytics. Accepting a fix types the text instead of using the clipboard, and any paste is marked so clipboard managers skip it.
 - Settings show in the Dock and ⌘Tab while open; the version is shown in Settings → General → About.
 
-[Unreleased]: https://github.com/jaiedsabid/Inkwell/compare/v0.3.0...HEAD
-[0.3.0]: https://github.com/jaiedsabid/Inkwell/compare/v0.2.0...v0.3.0
-[0.2.0]: https://github.com/jaiedsabid/Inkwell/compare/v0.1.1...v0.2.0
-[0.1.1]: https://github.com/jaiedsabid/Inkwell/compare/v0.1.0...v0.1.1
-[0.1.0]: https://github.com/jaiedsabid/Inkwell/releases/tag/v0.1.0
+[Unreleased]: https://github.com/jaiedsabid/Emend/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/jaiedsabid/Emend/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/jaiedsabid/Emend/compare/v0.1.1...v0.2.0
+[0.1.1]: https://github.com/jaiedsabid/Emend/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/jaiedsabid/Emend/releases/tag/v0.1.0

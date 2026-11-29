@@ -1,9 +1,9 @@
 import Foundation
 
-/// Small diagnostic log at ~/Library/Logs/Inkwell.log. Records what Inkwell sees (app, field type, counts), never the text.
+/// Small diagnostic log at ~/Library/Logs/Emend.log. Records what Emend sees (app, field type, counts), never the text.
 enum Log {
     private static let url = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("Logs/Inkwell.log")
+        .appendingPathComponent("Logs/Emend.log")
     private static var last: [String: String] = [:]
     private static let queue = DispatchQueue(label: "inkwell.log")
     private static let stamp: DateFormatter = {

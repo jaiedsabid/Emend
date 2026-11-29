@@ -306,7 +306,7 @@ final class LlamaEngine: @unchecked Sendable {
     }
 }
 
-/// Turns the small JSON Schema subset Inkwell uses into a llama.cpp GBNF grammar, so local models can only answer with
+/// Turns the small JSON Schema subset Emend uses into a llama.cpp GBNF grammar, so local models can only answer with
 /// valid JSON of the right shape. Properties follow the schema's "required" order.
 enum GBNF {
     static func from(_ schema: [String: Any]) -> String {

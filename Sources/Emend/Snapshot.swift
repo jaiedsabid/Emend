@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// `Inkwell --snapshot DIR`: renders the main screens to PNG files, for checking the UI without clicking around.
+/// `Emend --snapshot DIR`: renders the main screens to PNG files, for checking the UI without clicking around.
 @MainActor
 enum Snapshot {
     static func run(to dir: String) {

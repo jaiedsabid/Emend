@@ -127,7 +127,7 @@ final class EditorModel: ObservableObject {
     }
 }
 
-/// A window to check and fix text that Inkwell can't mark in place: open it with the selection, fix, put it back.
+/// A window to check and fix text that Emend can't mark in place: open it with the selection, fix, put it back.
 struct EditorView: View {
     @ObservedObject var model: EditorModel
     var putBack: () -> Void
@@ -138,7 +138,7 @@ struct EditorView: View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 BrandGlyph(size: 16).foregroundStyle(Theme.accent).accessibilityHidden(true)
-                Text("Inkwell editor").font(.headline)
+                Text("Emend editor").font(.headline)
                 Spacer()
                 if model.checking { ProgressView().controlSize(.small) }
                 Button(action: close) { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary).font(.system(size: 15)) }
