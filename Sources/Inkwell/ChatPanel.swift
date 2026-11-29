@@ -30,6 +30,8 @@ final class ChatModel: ObservableObject {
     var element: AXUIElement?
     var range: NSRange?
     var app: NSRunningApplication?
+    /// The website being written on, for its instructions.
+    var host: String?
     var sourceEditable = true
 
     var latestResult: String? { turns.last?.result }
@@ -57,7 +59,7 @@ final class ChatModel: ObservableObject {
     func reset() {
         task?.cancel()
         source = ""; turns = []; input = ""; loading = false; sourceExpanded = false
-        element = nil; range = nil; app = nil; sourceEditable = true
+        element = nil; range = nil; app = nil; host = nil; sourceEditable = true
     }
 
     func send(_ text: String? = nil) {
@@ -89,8 +91,7 @@ final class ChatModel: ObservableObject {
         }
         let s = AppSettings.shared
         var system = ChatPrompt.system(tone: s.tone(for: app?.bundleIdentifier), language: s.language.name, writeMode: isWriteMode)
-        let standing = [s.customInstructions, app?.bundleIdentifier.flatMap { s.appInstructions[$0] } ?? ""]
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: " ")
+        let standing = s.standingInstructions(bundleID: app?.bundleIdentifier, host: host)
         if !standing.isEmpty {
             system += "\n\nThe user's standing instructions (follow them unless the request says otherwise): \(standing)"
         }
@@ -332,7 +333,7 @@ struct ChatView: View {
                     if model.source.split(separator: " ").count <= 5 { chip(QuickAction.alternatives) }
                     chip(QuickAction.reply)
                 }
-                ForEach(QuickAction.all) { chip($0) }
+                ForEach(QuickAction.all.filter { !settings.hiddenActions.contains($0.title) }) { chip($0) }
                 Menu {
                     let main = settings.language
                     Button("\(main.name)") { model.send(QuickAction.translate(to: main.name)) }
@@ -414,6 +415,7 @@ final class ChatController {
         let front = NSWorkspace.shared.frontmostApplication
         model.reset()
         model.app = front
+        model.host = Coordinator.shared.host
         let el = AX.focusedElement()
         var anchor: CGRect?
         Task {

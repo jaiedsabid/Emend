@@ -171,9 +171,9 @@ final class WritingMemory {
     var count: Int { sentences.count }
 
     /// Remembers the finished sentences of a text the user was writing.
-    func learn(_ text: String, bundleID: String?) {
+    func learn(_ text: String, bundleID: String?, host: String? = nil) {
         let s = AppSettings.shared
-        guard s.writingMemory, !s.memoryExcludedApps.contains(bundleID ?? "") else { return }
+        guard s.writingMemory, !s.isMemoryExcluded(bundleID: bundleID, host: host) else { return }
         let quote = TextTools.quoteStart(text) ?? Int.max
         var added = false
         for sentence in TextTools.sentences(text) where sentence.range.location < quote {

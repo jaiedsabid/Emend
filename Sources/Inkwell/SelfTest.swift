@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 /// `Inkwell --selftest`: checks the parts that don't need a UI or a network (text splitting, reply parsing, spelling).
 @MainActor
@@ -287,6 +287,39 @@ enum SelfTest {
         }
         check(AppSettings.importData(Data("not a plist".utf8)) == nil
               && AppSettings.importData((try? PropertyListSerialization.data(fromPropertyList: ["other": 1], format: .xml, options: 0)) ?? Data()) == nil, "backup: only Inkwell settings files are imported")
+        do {
+            Autocomplete.configureExtraKey(.leftShift, custom: .default)
+            let shift = Autocomplete.extraKey == 56 && Autocomplete.extraIsModifier
+            Autocomplete.configureExtraKey(.custom, custom: Shortcut(keyCode: 50, modifiers: UInt32(4096), key: "`"))
+            let custom = Autocomplete.extraKey == 50 && !Autocomplete.extraIsModifier && Autocomplete.extraMods == CGEventFlags.maskControl.rawValue
+            // A modifier as the accept key fires only when tapped alone while a suggestion shows.
+            Autocomplete.configureExtraKey(.leftShift, custom: .default)
+            Autocomplete.ghostVisible = true
+            _ = Autocomplete.modifierTapped(code: 56, down: true)
+            let alone = Autocomplete.modifierTapped(code: 56, down: false)
+            _ = Autocomplete.modifierTapped(code: 56, down: true)
+            Autocomplete.modifierArmed = false                       // what the tap does when a letter is typed
+            let withLetter = Autocomplete.modifierTapped(code: 56, down: false)
+            _ = Autocomplete.modifierTapped(code: 58, down: true)     // a different modifier
+            let otherKey = Autocomplete.modifierTapped(code: 58, down: false)
+            Autocomplete.ghostVisible = false
+            _ = Autocomplete.modifierTapped(code: 56, down: true)
+            let noGhost = Autocomplete.modifierTapped(code: 56, down: false)
+            check(alone && !withLetter && !otherKey && !noGhost, "suggestion: Shift accepts only when tapped on its own")
+            Autocomplete.configureExtraKey(.none, custom: .default)
+            check(shift && custom && Autocomplete.extraKey == -1, "suggestion: extra accept key is set up for the keyboard tap")
+            let s = AppSettings.shared
+            check(AppSettings.siteKey("WWW.Docs.Google.com") == "docs.google.com" && s.siteValue(["google.com": "formal"], host: "docs.google.com") == "formal"
+                  && s.siteValue(["google.com": "formal"], host: "notgoogle.com") == nil && s.siteValue(["google.com": "x"], host: nil) == nil, "sites: a setting covers the site and its subdomains only")
+            check(StatsRange.allCases.map(\.label) == ["Today", "7 days", "30 days", "All time"], "stats: all time is a range")
+            var old = DayStats(); old.words = 500
+            var recent = DayStats(); recent.words = 20
+            let kept = Stats.shared.days
+            Stats.shared.preview([Stats.key(Date().addingTimeInterval(-400 * 86_400)): old, Stats.key(Date()): recent])
+            let all = Stats.shared.summary(.all).total.words, month = Stats.shared.summary(.month).total.words
+            Stats.shared.preview(kept)
+            check(all == 520 && month == 20, "stats: all time counts every day ever recorded")
+        }
         check(Autocomplete.firstWord(of: " quick brown") == " quick" && Autocomplete.firstWord(of: "s, then") == "s,", "suggestion: first word")
         check(Autocomplete.worthSuggesting("Hello, I am writing") && !Autocomplete.worthSuggesting("Hi") && !Autocomplete.worthSuggesting("Some text here\n"), "suggestion: when to suggest")
         check(!Autocomplete.worthSuggesting("That went well. ") && !Autocomplete.worthSuggesting("That went well. We"), "suggestion: not at a new sentence")

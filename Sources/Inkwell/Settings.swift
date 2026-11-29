@@ -153,6 +153,34 @@ struct Shortcut: Codable, Equatable {
     ]
 }
 
+/// An extra key for accepting suggestions. Modifier keys count when tapped on their own.
+enum ExtraAcceptKey: String, CaseIterable, Codable, Identifiable {
+    case none, leftShift, option, control, returnKey, space, custom
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .none: "None"
+        case .leftShift: "Left Shift ⇧"
+        case .option: "Option ⌥"
+        case .control: "Control ⌃"
+        case .returnKey: "Return ↩"
+        case .space: "Space"
+        case .custom: "Custom shortcut"
+        }
+    }
+    /// What the ghost text shows as the key.
+    var hint: String {
+        switch self {
+        case .none, .custom: ""
+        case .leftShift: "shift"
+        case .option: "option"
+        case .control: "control"
+        case .returnKey: "return"
+        case .space: "space"
+        }
+    }
+}
+
 /// A short code and the text it stands for.
 struct Snippet: Codable, Identifiable, Equatable {
     var id = UUID()
@@ -256,6 +284,18 @@ final class AppSettings: ObservableObject {
     /// Local models for one task each; empty means "the same as checking".
     @Published var suggestionModelID: String { didSet { save("suggestionModelID", suggestionModelID) } }
     @Published var rewriteModelID: String { didSet { save("rewriteModelID", rewriteModelID) } }
+    /// One more key that accepts a suggestion, one word per press.
+    @Published var extraAcceptKey: ExtraAcceptKey { didSet { save("extraAcceptKey", extraAcceptKey) } }
+    @Published var customAcceptShortcut: Shortcut { didSet { save("customAcceptShortcut", customAcceptShortcut) } }
+    /// The language explanations are written in; empty means the language being checked.
+    @Published var explainLanguageCode: String { didSet { save("explainLanguageCode", explainLanguageCode) } }
+    @Published var memoryExcludedSites: Set<String> { didSet { save("memoryExcludedSites", memoryExcludedSites) } }
+    /// Websites the user added to give them their own settings, without switching Inkwell off there.
+    @Published var listedSites: Set<String> { didSet { save("listedSites", listedSites) } }
+    /// Instructions per website (host), like the ones per app.
+    @Published var siteInstructions: [String: String] { didSet { save("siteInstructions", siteInstructions) } }
+    /// Built-in actions (by title) hidden from the Improve panel.
+    @Published var hiddenActions: Set<String> { didSet { save("hiddenActions", hiddenActions) } }
     var suggestionsPaused: Bool { suggestionsPausedUntil.map { $0 > Date() } ?? false }
 
     // Apps & privacy
@@ -325,6 +365,13 @@ final class AppSettings: ObservableObject {
         suggestSpelling = load("suggestSpelling", true)
         suggestionsPausedUntil = load("suggestionsPausedUntil", nil as Date?)
         appInstructions = load("appInstructions", [:])
+        extraAcceptKey = load("extraAcceptKey", .none)
+        customAcceptShortcut = load("customAcceptShortcut", Shortcut(keyCode: UInt32(kVK_ANSI_Grave), modifiers: UInt32(controlKey), key: "`"))
+        explainLanguageCode = load("explainLanguageCode", "")
+        memoryExcludedSites = load("memoryExcludedSites", [])
+        listedSites = load("listedSites", [])
+        siteInstructions = load("siteInstructions", [:])
+        hiddenActions = load("hiddenActions", [])
         keepHistory = load("keepHistory", false)
         historyDays = load("historyDays", 30)
         writingMemory = load("writingMemory", false)
@@ -431,6 +478,31 @@ struct SavedPrompt: Codable, Identifiable, Equatable {
 }
 
 extension AppSettings {
+    /// The site key a host is stored under: without "www.", lowercased.
+    static func siteKey(_ host: String?) -> String? {
+        guard var h = host?.lowercased(), !h.isEmpty else { return nil }
+        if h.hasPrefix("www.") { h = String(h.dropFirst(4)) }
+        return h
+    }
+
+    /// The value stored for this host or the site it is a subdomain of.
+    func siteValue<T>(_ table: [String: T], host: String?) -> T? {
+        guard let h = Self.siteKey(host) else { return nil }
+        return table.first { h == $0.key || h.hasSuffix("." + $0.key) }?.value
+    }
+
+    func isMemoryExcluded(bundleID: String?, host: String?) -> Bool {
+        if memoryExcludedApps.contains(bundleID ?? "") { return true }
+        guard let h = Self.siteKey(host) else { return false }
+        return memoryExcludedSites.contains { h == $0 || h.hasSuffix("." + $0) }
+    }
+
+    /// Everything the user asked for in standing instructions: for all apps, this app and this website.
+    func standingInstructions(bundleID: String?, host: String?) -> String {
+        [customInstructions, bundleID.flatMap { appInstructions[$0] } ?? "", siteValue(siteInstructions, host: host) ?? ""]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
     // MARK: Export / import (a way to move settings between Macs without an account)
 
     /// Keys that belong to this Mac or to other systems, not to the user's choices.

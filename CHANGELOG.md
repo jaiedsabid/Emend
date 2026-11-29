@@ -40,6 +40,11 @@ All notable changes to Inkwell are listed here. The format follows [Keep a Chang
 - **Read aloud** in the Improve panel and the editor.
 - **Export and import settings** to move them to another Mac (API keys are not included).
 - The download opens in a window that shows where to drag Inkwell.
+- **Another accept key** for suggestions: Left Shift, Option or Control (tapped on their own), Return, Space or a custom shortcut, one word per press.
+- **Explain in** any language: explanations can use a different language from the one you write in.
+- **Websites** get their own row in Settings → Apps & Websites, with instructions per website and a switch to turn Inkwell off there.
+- **Learn from what I write here:** a switch per app and per website for the writing memory.
+- **Pause suggestions until I resume,** an **All time** range in the stats, and switches to hide built-in actions from the Improve panel.
 - **Quoted email text is skipped.** In a reply, Inkwell checks what you wrote, not the message below "On … wrote:", a forwarded-message line, an Outlook header block or ">" lines.
 - `--evaltest MODEL_ID` scores the grammar engine on 90 sentences with known answers, and next-word suggestions on 26 cases.
 

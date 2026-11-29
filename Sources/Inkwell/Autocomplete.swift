@@ -32,6 +32,13 @@ final class Autocomplete {
     /// What Tab and → take, copied from the settings for the keyboard tap: 0 nothing, 1 one word, 2 everything.
     nonisolated(unsafe) static var tabMode = 2
     nonisolated(unsafe) static var arrowMode = 1
+    /// The extra accept key for the tap: a key code (-1 none), whether it is a modifier tapped alone, and for a custom
+    /// shortcut the modifiers that must be held.
+    nonisolated(unsafe) static var extraKey: Int64 = -1
+    nonisolated(unsafe) static var extraIsModifier = false
+    nonisolated(unsafe) static var extraMods: UInt64 = 0
+    /// A modifier went down with the ghost showing and nothing else has been pressed since.
+    nonisolated(unsafe) static var modifierArmed = false
     nonisolated(unsafe) private static var tapRef: CFMachPort?
 
     weak var overlay: OverlayController?
@@ -56,15 +63,30 @@ final class Autocomplete {
     /// Installs the keyboard tap (needs Accessibility). Safe to call again.
     func installKeyTap() {
         guard Self.tapRef == nil else { return }
-        let mask = CGEventMask(1 << CGEventType.keyDown.rawValue)
+        let mask = CGEventMask(1 << CGEventType.keyDown.rawValue) | CGEventMask(1 << CGEventType.flagsChanged.rawValue)
         guard let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
                                           eventsOfInterest: mask, callback: { _, type, event, _ in
             if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
                 if let t = Autocomplete.tapRef { CGEvent.tapEnable(tap: t, enable: true) }
                 return Unmanaged.passUnretained(event)
             }
-            guard type == .keyDown else { return Unmanaged.passUnretained(event) }
+            let code = event.getIntegerValueField(.keyboardEventKeycode)
             let mods = event.flags.intersection([.maskCommand, .maskControl, .maskAlternate, .maskShift])
+            // A modifier key as the accept key: it counts when tapped on its own (down, then up, nothing between), so
+            // Shift still makes capitals. These events are never swallowed.
+            if type == .flagsChanged {
+                if Autocomplete.modifierTapped(code: code, down: !mods.isEmpty) {
+                    DispatchQueue.main.async { MainActor.assumeIsolated { Autocomplete.shared.accept(all: false) } }
+                }
+                return Unmanaged.passUnretained(event)
+            }
+            guard type == .keyDown else { return Unmanaged.passUnretained(event) }
+            Autocomplete.modifierArmed = false
+            // The extra accept key (Return, Space or a custom shortcut): one word per press.
+            if Autocomplete.ghostVisible, !Autocomplete.extraIsModifier, code == Autocomplete.extraKey, mods.rawValue == Autocomplete.extraMods {
+                DispatchQueue.main.async { MainActor.assumeIsolated { Autocomplete.shared.accept(all: false) } }
+                return nil
+            }
             guard mods.isEmpty else { return Unmanaged.passUnretained(event) }
             // The suggestion card is showing (the pointer is on an underline): Tab accepts, Esc ignores.
             if SuggestionCardController.keysActive {
@@ -108,6 +130,7 @@ final class Autocomplete {
         guard settings.autocomplete, settings.isActive, !settings.suggestionsPaused else { return dismiss(reset: true) }
         Self.tabMode = settings.tabAccepts == .all ? 2 : settings.tabAccepts == .word ? 1 : 0
         Self.arrowMode = settings.arrowAccepts == .all ? 2 : settings.arrowAccepts == .word ? 1 : 0
+        Self.configureExtraKey(settings.extraAcceptKey, custom: settings.customAcceptShortcut)
         if element == nil || !CFEqual(element!, el) { dismiss(reset: true); element = el }
         guard let sel = selection, sel.length == 0 else { return dismiss() }
 
@@ -203,8 +226,7 @@ final class Autocomplete {
             if Date().timeIntervalSince(screenCache.at) > 4 { screenCache = (Date(), AX.screenContext(around: el)) }
             ctx.screen = screenCache.text
         }
-        ctx.instructions = [settings.customInstructions, app?.bundleIdentifier.flatMap { settings.appInstructions[$0] } ?? ""]
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: " ")
+        ctx.instructions = settings.standingInstructions(bundleID: app?.bundleIdentifier, host: Coordinator.shared.host)
         ctx.memory = WritingMemory.shared.similar(to: before)
         if settings.clipboardContext, let clip = NSPasteboard.general.string(forType: .string) {
             ctx.clipboard = String(clip.trimmingCharacters(in: .whitespacesAndNewlines).prefix(400))
@@ -489,6 +511,37 @@ final class Autocomplete {
         return groundedPrefix(best, in: before)
     }
 
+    /// Feeds one modifier-key change to the "tapped on its own" check. True when the accept key was just released
+    /// with nothing pressed since it went down, while a suggestion is showing. Any other key in between (a capital
+    /// letter, a shortcut) cancels it: the tap clears `modifierArmed` on every key press.
+    nonisolated static func modifierTapped(code: Int64, down: Bool) -> Bool {
+        guard extraIsModifier, code == extraKey, ghostVisible else { modifierArmed = false; return false }
+        if down { modifierArmed = true; return false }
+        let fire = modifierArmed
+        modifierArmed = false
+        return fire
+    }
+
+    /// Copies the extra accept key into the values the keyboard tap reads.
+    static func configureExtraKey(_ key: ExtraAcceptKey, custom: Shortcut) {
+        switch key {
+        case .none: extraKey = -1; extraIsModifier = false; extraMods = 0
+        case .leftShift: extraKey = 56; extraIsModifier = true; extraMods = 0
+        case .option: extraKey = 58; extraIsModifier = true; extraMods = 0
+        case .control: extraKey = 59; extraIsModifier = true; extraMods = 0
+        case .returnKey: extraKey = 36; extraIsModifier = false; extraMods = 0
+        case .space: extraKey = 49; extraIsModifier = false; extraMods = 0
+        case .custom:
+            extraKey = Int64(custom.keyCode); extraIsModifier = false
+            var f: CGEventFlags = []
+            if custom.modifiers & 256 != 0 { f.insert(.maskCommand) }
+            if custom.modifiers & 512 != 0 { f.insert(.maskShift) }
+            if custom.modifiers & 2048 != 0 { f.insert(.maskAlternate) }
+            if custom.modifiers & 4096 != 0 { f.insert(.maskControl) }
+            extraMods = f.rawValue
+        }
+    }
+
     /// The snippet whose code the text ends with (at the start or after a space), and where the code is.
     static func snippetMatch(_ before: String, _ snippets: [Snippet]) -> (range: NSRange, code: String, text: String)? {
         for sn in snippets where sn.code.count >= 2 && !sn.text.isEmpty && before.hasSuffix(sn.code) {
@@ -656,7 +709,8 @@ final class Autocomplete {
         guard width > 20 else { return dismiss() }
         let size = AX.fontSize(el, at: idx - 1) ?? max(11, caret.height * 0.78)
         let rect = CGRect(x: caret.maxX, y: caret.minY, width: width, height: caret.height).flippedToCocoa
-        let hint = correction != nil || Self.tabMode != 0 ? "tab" : Self.arrowMode != 0 ? "→" : ""
+        let extra = settings.extraAcceptKey == .custom ? settings.customAcceptShortcut.label : settings.extraAcceptKey.hint
+        let hint = correction != nil || Self.tabMode != 0 ? "tab" : !extra.isEmpty ? extra : Self.arrowMode != 0 ? "→" : ""
         overlay?.ghost = Ghost(text: s, rect: rect, fontSize: size, hint: hint)
         Self.ghostVisible = true
     }

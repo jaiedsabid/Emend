@@ -813,7 +813,9 @@ final class Checker: ObservableObject {
         guard let client = try? AI.client() else { return nil }
         let sentence = TextTools.sentences(text).first { NSIntersectionRange($0.range, issue.range).length > 0 }?.text
             ?? (issue.before + issue.original + issue.after)
-        let raw = try? await client.complete(system: CorrectPrompt.explainSystem(languageName: AppSettings.shared.language.name),
+        let s = AppSettings.shared
+        let explainIn = WritingLanguage.all.first { $0.code == s.explainLanguageCode }?.name ?? language.name
+        let raw = try? await client.complete(system: CorrectPrompt.explainSystem(languageName: explainIn),
                                              messages: [.init(role: .user, text: CorrectPrompt.explainUser(sentence: sentence, original: issue.original, replacement: issue.replacement))],
                                              jsonSchema: nil, purpose: .check)
         guard var t = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty else { return nil }

@@ -177,7 +177,9 @@ struct StatTile: View {
     @ViewBuilder
     private var trend: some View {
         let label = range == .day ? "yesterday" : "previous \(range.days) days"
-        if previous == 0 {
+        if range == .all {
+            Text("since you started").foregroundStyle(.tertiary)
+        } else if previous == 0 {
             Text(value == 0 ? " " : "New vs \(label)").foregroundStyle(.tertiary)
         } else {
             let change = Double(value - previous) / Double(previous)

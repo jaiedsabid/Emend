@@ -40,10 +40,11 @@ struct DayStats: Codable, Equatable {
 }
 
 enum StatsRange: String, CaseIterable, Identifiable {
-    case day, week, month
+    case day, week, month, all
     var id: String { rawValue }
-    var label: String { switch self { case .day: "Today"; case .week: "7 days"; case .month: "30 days" } }
-    var days: Int { switch self { case .day: 1; case .week: 7; case .month: 30 } }
+    var label: String { switch self { case .day: "Today"; case .week: "7 days"; case .month: "30 days"; case .all: "All time" } }
+    /// Days shown in the chart (all time shows the last 90).
+    var days: Int { switch self { case .day: 1; case .week: 7; case .month: 30; case .all: 90 } }
 }
 
 struct StatsSummary {
@@ -147,6 +148,12 @@ final class Stats: ObservableObject {
             let d = days[Self.key(date)] ?? DayStats()
             s.perDay.append((date, d))
             s.total.add(d)
+        }
+        if range == .all {
+            // Everything ever recorded; there is no "period before" to compare with.
+            s.total = DayStats()
+            days.values.forEach { s.total.add($0) }
+            return s
         }
         for i in range.days..<(range.days * 2) {
             guard let date = cal.date(byAdding: .day, value: -i, to: today) else { continue }

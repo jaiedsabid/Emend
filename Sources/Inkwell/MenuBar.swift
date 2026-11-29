@@ -284,7 +284,7 @@ struct MenuContent: View {
             Row {
                 Text("Suggest next words").foregroundStyle(.secondary)
                 if settings.autocomplete, settings.suggestionsPaused, let until = settings.suggestionsPausedUntil {
-                    Text("paused until \(until.formatted(date: .omitted, time: .shortened))").font(.system(size: 11)).foregroundStyle(.orange)
+                    Text(until == .distantFuture ? "paused" : "paused until \(until.formatted(date: .omitted, time: .shortened))").font(.system(size: 11)).foregroundStyle(.orange)
                 }
             } trailing: {
                 if settings.autocomplete {
@@ -294,6 +294,7 @@ struct MenuContent: View {
                         } else {
                             Button("Pause for 15 minutes") { settings.suggestionsPausedUntil = Date().addingTimeInterval(900) }
                             Button("Pause for 1 hour") { settings.suggestionsPausedUntil = Date().addingTimeInterval(3600) }
+                            Button("Pause until I resume") { settings.suggestionsPausedUntil = .distantFuture }
                         }
                     } label: {
                         Image(systemName: settings.suggestionsPaused ? "play.circle" : "pause.circle").foregroundStyle(.secondary)
