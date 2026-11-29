@@ -22,7 +22,14 @@ enum Snapshot {
                       ChatModel.Turn(prompt: "shorter")]
 
         card.issues = card.issues.map { Checker.addContext($0, in: "I has a few notes on the draft, and I recieve the new numbers." as NSString) }
+        card.sentence = Sentence(range: NSRange(location: 0, length: 62), text: "I has a few notes on the draft, and I recieve the new numbers.")
+        card.explanations[card.issues[1].id] = "The spelling is “receive”: i before e, except after c."
         render(SuggestionCardView(model: card, actions: .init(accept: { _ in }, dismiss: { _ in })), "card-word", url)
+        let one = CardModel()
+        one.issues = [card.issues[0]]
+        one.sentence = card.sentence
+        one.issues[0].explanation = ""
+        render(SuggestionCardView(model: one, actions: .init(accept: { _ in }, dismiss: { _ in })), "card-single", url)
         render(SuggestionCardView(model: sentence, actions: .init(accept: { _ in }, dismiss: { _ in })), "card-sentence", url)
         let light = CardModel()
         light.issues = [Issue(range: NSRange(location: 0, length: 10), kind: .clarity, original: "We will be able to start the work on the project next week.",

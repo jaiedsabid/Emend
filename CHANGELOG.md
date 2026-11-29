@@ -4,6 +4,20 @@ All notable changes to Inkwell are listed here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Changed
+
+- **New grammar engine.** The AI now returns each sentence corrected and Inkwell works out what changed, instead of asking the AI to list problems. Small local models are far more accurate this way: on the built-in test set Gemma 4 E2B fixes 95% of mistakes and leaves every correct sentence alone.
+- A correct word is never swapped for a synonym, a rewrite is never shown as a correction, and a sentence you already fixed isn't checked again.
+- **The suggestion card shows the whole sentence** with every fix in it. Tab accepts (all the fixes in the sentence, or the one), Esc ignores, and "This one" applies a single fix.
+- Explanations are on request: click **Explain** on a fix. Checks are faster because the reason is no longer written for every fix.
+- "Suggest clearer sentences" (blue lines) is now a setting, off by default, so Inkwell marks mistakes only unless you ask for more.
+- Check speed is a simple choice: Fast, Balanced or Relaxed.
+- Local models under about 1.5 GB (such as Llama 3.2 1B) no longer check grammar, because they invent mistakes. They still do next-word suggestions, and Inkwell tells you to pick a larger model.
+
+### Added
+
+- `--evaltest MODEL_ID` scores the grammar engine on 90 sentences with known answers.
+
 ## [0.2.0] - 2026-11-23
 
 ### Added

@@ -57,9 +57,22 @@ final class Autocomplete {
                 if let t = Autocomplete.tapRef { CGEvent.tapEnable(tap: t, enable: true) }
                 return Unmanaged.passUnretained(event)
             }
-            guard type == .keyDown, Autocomplete.ghostVisible else { return Unmanaged.passUnretained(event) }
+            guard type == .keyDown else { return Unmanaged.passUnretained(event) }
             let mods = event.flags.intersection([.maskCommand, .maskControl, .maskAlternate, .maskShift])
             guard mods.isEmpty else { return Unmanaged.passUnretained(event) }
+            // The suggestion card is showing (the pointer is on an underline): Tab accepts, Esc ignores.
+            if SuggestionCardController.keysActive {
+                switch event.getIntegerValueField(.keyboardEventKeycode) {
+                case 48:
+                    DispatchQueue.main.async { MainActor.assumeIsolated { Coordinator.shared.cardAcceptKey() } }
+                    return nil
+                case 53:
+                    DispatchQueue.main.async { MainActor.assumeIsolated { Coordinator.shared.cardDismissKey() } }
+                    return nil
+                default: break
+                }
+            }
+            guard Autocomplete.ghostVisible else { return Unmanaged.passUnretained(event) }
             switch event.getIntegerValueField(.keyboardEventKeycode) {
             case 48:   // Tab: accept all
                 DispatchQueue.main.async { MainActor.assumeIsolated { Autocomplete.shared.accept(all: true) } }

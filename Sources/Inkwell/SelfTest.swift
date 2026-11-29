@@ -180,6 +180,50 @@ enum SelfTest {
             let needed = Issue(range: NSRange(location: 0, length: 4), kind: .punctuation, original: "soon", replacement: "soon.", explanation: "")
             check(TextTools.withoutDoubledPunctuation(needed, in: "soon" as NSString) != nil, "check: missing full stop still flagged")
         }
+        do {
+            func fix(_ a: String, _ b: String) -> String { EvalSet.apply(CorrectPrompt.issues(from: a, to: b), to: a) }
+            check(fix("I has a apple and it are red.", "I have an apple and it is red.") == "I have an apple and it is red."
+                  && CorrectPrompt.issues(from: "I has a apple and it are red.", to: "I have an apple and it is red.").count == 3, "engine: each changed word is its own fix")
+            check(CorrectPrompt.issues(from: "John is dead.", to: "John is deceased.").isEmpty
+                  && CorrectPrompt.issues(from: "John died.", to: "The person died.").isEmpty, "engine: a correct word is never swapped for another")
+            check(CorrectPrompt.issues(from: "The meeting went well and we agreed on next steps.", to: "Our discussion was productive, with a clear plan for what follows.").isEmpty, "engine: a rewrite is not a correction")
+            check(fix("I seen that movie last week.", "I saw that movie last week.") == "I saw that movie last week."
+                  && fix("She is married with a doctor.", "She is married to a doctor.") == "She is married to a doctor."
+                  && fix("If I would have known, I would have come.", "If I had known, I would have come.") == "If I had known, I would have come.", "engine: verb forms and small grammar words")
+            check(fix("He explained me the problem.", "He explained the problem to me.") == "He explained the problem to me."
+                  && fix("John has been passed away.", "John has passed away.") == "John has passed away.", "engine: moved and removed words")
+            check(CorrectPrompt.issues(from: "ok see you at 5", to: "OK see you at 5.").isEmpty
+                  && CorrectPrompt.issues(from: "Be there soon.", to: "Be there soon").isEmpty
+                  && CorrectPrompt.issues(from: "She said that that was fine.", to: "She said that was fine.").isEmpty, "engine: style choices and real doubles left alone")
+            check(CorrectPrompt.kind(of: "recieve", to: "receive") == .spelling && CorrectPrompt.kind(of: "monday", to: "Monday") == .capitalization
+                  && CorrectPrompt.kind(of: "However", to: "However,") == .punctuation && CorrectPrompt.kind(of: "has", to: "have") == .grammar
+                  && CorrectPrompt.kind(of: "dead", to: "deceased") == nil, "engine: kind comes from the change itself")
+            let reply = #"{"sentences":[{"id":1,"text":"She doesn't like coffee."},{"id":2,"text":"John died."}]}"#
+            let parsed = CorrectPrompt.parse(reply, sentences: [1: "She don't like coffee.", 2: "John died.", 3: "Left out."]) ?? [:]
+            check(parsed[1]?.count == 1 && parsed[2]?.isEmpty == true && parsed[3]?.isEmpty == true, "engine: reply parsed, untouched sentences are clean")
+            check(LocalModel.catalog.first { $0.id == "llama32-1b" }?.checksGrammar == false
+                  && LocalModel.catalog.first { $0.id == "gemma4-e2b" }?.checksGrammar == true, "engine: 1B models don't check grammar")
+        }
+        do {
+            let c = Checker()
+            let before = "She don't like coffee and I seen it yesterday."
+            c.textChanged(before, cursor: nil)
+            c.seed(sentence: before, corrected: "She doesn't like coffee and I saw it yesterday.")
+            let ai = c.issues.filter { $0.replacement == "doesn't" || $0.replacement == "saw" }
+            check(ai.count == 2, "memory: two fixes found")
+            if let first = ai.first(where: { $0.replacement == "doesn't" }) {
+                check(c.sentenceFixes(for: first).issues.count >= 2, "memory: the card gets every fix in the sentence")
+                c.didAccept([first])
+                let after = "She doesn't like coffee and I saw it yesterday."
+                let mid = "She doesn't like coffee and I seen it yesterday."
+                c.textChanged(mid, cursor: nil)
+                let left = c.issues.filter { $0.replacement == "saw" }
+                check(c.isChecked(mid) && left.count == 1 && (mid as NSString).substring(with: left[0].range) == "seen", "memory: after one accept the other fix moves with the text, no new request")
+                c.didAccept(left)
+                c.textChanged(after, cursor: nil)
+                check(c.isChecked(after) && !c.issues.contains { $0.kind == .grammar }, "memory: a fully fixed sentence stays quiet")
+            }
+        }
         check(Autocomplete.firstWord(of: " quick brown") == " quick" && Autocomplete.firstWord(of: "s, then") == "s,", "suggestion: first word")
         check(Autocomplete.worthSuggesting("Hello, I am writing") && !Autocomplete.worthSuggesting("Hi") && !Autocomplete.worthSuggesting("Some text here\n"), "suggestion: when to suggest")
         check(!Autocomplete.worthSuggesting("That went well. ") && !Autocomplete.worthSuggesting("That went well. We"), "suggestion: not at a new sentence")

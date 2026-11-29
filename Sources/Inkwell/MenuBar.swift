@@ -132,6 +132,7 @@ struct MenuContent: View {
             case .checking: return ("Checking in \(app)…", .green)
             case .error: return ("AI unavailable · spelling only", .orange)
             case .needsSetup: return ("Spelling only in \(app)", .orange)
+            case .modelTooSmall: return ("Spelling only · model too small for grammar", .orange)
             case .idle:
                 let n = checker.issues.count
                 return (n == 0 ? "All good in \(app)" : "\(n) suggestion\(n == 1 ? "" : "s") in \(app)", n == 0 ? .green : Color(nsColor: Theme.red))
@@ -187,6 +188,11 @@ struct MenuContent: View {
                           text: "\(other) may also use \(settings.hotkey.label). If Improve selected text doesn't open, pick another shortcut.",
                           button: "Change", dismiss: { hotkey.dismissClash(other) }) {
                 closeMenu(); AppDelegate.shared?.showSettings(.general)
+            }
+        }
+        if checker.status == .modelTooSmall {
+            return Notice(symbol: "cpu", color: .orange, text: "This model is too small to check grammar. Pick Gemma 4 E2B or larger.", button: "Choose") {
+                closeMenu(); AppDelegate.shared?.showSettings(.ai)
             }
         }
         if !AI.isConfigured {

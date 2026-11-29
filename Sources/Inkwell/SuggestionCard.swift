@@ -68,6 +68,11 @@ final class CardModel: ObservableObject {
     @Published var fixAllCount = 0
     @Published var appName: String?
     @Published var host: String?
+    /// The sentence the fixes are in, when they are word-level fixes of one sentence.
+    @Published var sentence: Sentence?
+    /// Reasons fetched with the Explain button, by issue id.
+    @Published var explanations: [String: String] = [:]
+    @Published var explaining: String?
     var current: Issue? { issues.indices.contains(index) ? issues[index] : nil }
 }
 
@@ -77,6 +82,8 @@ struct CardActions {
     var ignoreAlways: (Issue) -> Void = { _ in }
     var stopKind: (IssueKind) -> Void = { _ in }
     var fixAll: () -> Void = {}
+    var acceptMany: ([Issue]) -> Void = { _ in }
+    var explain: (Issue) -> Void = { _ in }
     var addWord: (String) -> Void = { _ in }
     var disableApp: () -> Void = {}
     var disableSite: () -> Void = {}
@@ -109,28 +116,46 @@ struct SuggestionCardView: View {
                     }
                 }
 
-                // The change, shown where it happens: removed words struck through, new words highlighted.
-                Text(SuggestionText.make(issue))
+                // The whole sentence with every fix in it; the selected one stands out.
+                let many = model.issues.count > 1 && !issue.kind.isSentenceLevel
+                Text(SuggestionText.make(issue, sentence: model.sentence, all: model.issues))
                     .font(.system(size: 13.5))
                     .lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
-                if settings.showExplanations, !issue.explanation.isEmpty {
-                    Text(issue.explanation)
-                        .font(.callout).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                if settings.showExplanations {
+                    if let why = issue.explanation.isEmpty ? model.explanations[issue.id] : issue.explanation {
+                        Text(why)
+                            .font(.callout).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else if model.explaining == issue.id {
+                        HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Explaining…").font(.callout).foregroundStyle(.secondary) }
+                    } else if AI.isConfigured {
+                        Button { actions.explain(issue) } label: { Label("Explain", systemImage: "lightbulb").font(.system(size: 12, weight: .medium)) }
+                            .buttonStyle(.plain).foregroundStyle(Theme.accent)
+                            .help("Why is this better?")
+                    }
                 }
 
                 HStack(spacing: 8) {
-                    Button { actions.accept(issue) } label: {
-                        Label("Accept", systemImage: "checkmark")
+                    Button { many ? actions.acceptMany(model.issues) : actions.accept(issue) } label: {
+                        HStack(spacing: 6) {
+                            Label(many ? "Accept all \(model.issues.count)" : "Accept", systemImage: "checkmark")
+                            KeyHint("tab")
+                        }
                     }
                     .buttonStyle(PrimaryButtonStyle())
+                    .help(many ? "Apply every fix in this sentence (Tab)" : "Apply this fix (Tab)")
 
-                    Button("Ignore") { actions.dismiss(issue) }
+                    if many {
+                        Button("This one") { actions.accept(issue) }
+                            .buttonStyle(SecondaryButtonStyle())
+                            .help("Apply only the selected fix")
+                    }
+                    Button { actions.dismiss(issue) } label: { HStack(spacing: 6) { Text("Ignore"); KeyHint("esc") } }
                         .buttonStyle(SecondaryButtonStyle())
-                        .help("Ignore this suggestion here")
+                        .help("Ignore this suggestion here (Esc)")
                     Spacer()
                     if model.fixAllCount > 1, !issue.kind.isSentenceLevel {
                         Button("Fix all \(model.fixAllCount)") { actions.fixAll() }
@@ -156,14 +181,30 @@ struct SuggestionCardView: View {
             }
         }
         .padding(14)
-        .frame(width: (model.current?.kind.isSentenceLevel ?? false) ? 360 : 320, alignment: .leading)
+        .frame(width: (model.current?.kind.isSentenceLevel ?? false) || model.issues.count > 1 ? 420 : 330, alignment: .leading)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.08)))
     }
 }
 
+/// A small key name on a button ("tab", "esc").
+struct KeyHint: View {
+    var key: String
+    init(_ key: String) { self.key = key }
+    var body: some View {
+        Text(key).font(.system(size: 9.5, weight: .semibold, design: .rounded))
+            .padding(.horizontal, 4).padding(.vertical, 1)
+            .background(.primary.opacity(0.14), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+            .opacity(0.85)
+            .accessibilityHidden(true)
+    }
+}
+
 @MainActor
 final class SuggestionCardController {
+    /// Read by the keyboard tap: while the card shows, Tab accepts and Esc ignores.
+    nonisolated(unsafe) static var keysActive = false
+
     private let panel = FloatingPanel()
     let model = CardModel()
     private(set) var anchor: CGRect = .zero
@@ -208,6 +249,7 @@ final class SuggestionCardController {
         panel.fit(keepTop: false)
         panel.place(near: anchor)
         if !panel.isVisible { panel.alphaValue = 0; panel.orderFrontRegardless() }
+        Self.keysActive = true
         NSAnimationContext.runAnimationGroup { $0.duration = 0.12; panel.animator().alphaValue = 1 }
         // SwiftUI finishes laying out the new issue on the next pass: measure again then.
         DispatchQueue.main.async { [weak self] in
@@ -220,10 +262,15 @@ final class SuggestionCardController {
     func hide() {
         cancelHide()
         menuOpen = false
+        Self.keysActive = false
         guard panel.isVisible else { return }
         panel.orderOut(nil)
         model.issues = []
+        model.explaining = nil
     }
+
+    /// Resize after the card's content changed (an explanation arrived).
+    func refit() { DispatchQueue.main.async { [weak self] in self?.panel.fit() } }
 
     func scheduleHide(after delay: TimeInterval = 0.35) {
         guard hideWork == nil, panel.isVisible, !menuOpen else { return }
@@ -285,6 +332,45 @@ final class Toast {
 
 /// Builds the styled text for a suggestion card.
 enum SuggestionText {
+    /// The sentence with every fix in `all` marked in place; `issue` is the selected one. Falls back to the single-fix
+    /// view when there is no sentence (offline rules on text the splitter skipped, or a sentence rewrite).
+    static func make(_ issue: Issue, sentence: Sentence?, all: [Issue]) -> AttributedString {
+        guard let sentence, !issue.kind.isSentenceLevel else { return make(issue) }
+        let ns = sentence.text as NSString
+        let fixes = all.filter { !$0.kind.isSentenceLevel && $0.range.location >= sentence.range.location && NSMaxRange($0.range) <= NSMaxRange(sentence.range) }
+            .sorted { $0.range.location < $1.range.location }
+        guard fixes.contains(where: { $0.id == issue.id }) else { return make(issue) }
+        var out = AttributedString()
+        func plain(_ t: String) { var a = AttributedString(t); a.foregroundColor = .primary.opacity(0.75); out += a }
+        var at = 0
+        for f in fixes {
+            let loc = f.range.location - sentence.range.location
+            guard loc >= at else { continue }
+            plain(ns.substring(with: NSRange(location: at, length: loc - at)))
+            let selected = f.id == issue.id
+            let o = f.original, r = f.replacement
+            func removed(_ t: String) {
+                var a = AttributedString(t)
+                a.foregroundColor = Color(nsColor: Theme.red).opacity(selected ? 0.95 : 0.7)
+                a.strikethroughStyle = .single
+                out += a
+            }
+            func added(_ t: String) {
+                var a = AttributedString(t)
+                a.foregroundColor = selected ? Theme.accent : Theme.accent.opacity(0.85)
+                a.font = .system(size: 13.5, weight: selected ? .bold : .semibold)
+                a.backgroundColor = Theme.accent.opacity(selected ? 0.22 : 0.10)
+                out += a
+            }
+            if r.hasPrefix(o) { plain(o); added(String(r.dropFirst(o.count))) }
+            else if r.hasSuffix(o) { added(String(r.dropLast(o.count))); plain(o) }
+            else { removed(o); plain(" "); added(r) }
+            at = loc + f.range.length
+        }
+        if at < ns.length { plain(ns.substring(from: at)) }
+        return out
+    }
+
     static func make(_ issue: Issue) -> AttributedString {
         var out = AttributedString()
         func add(_ s: String, _ style: Style) {

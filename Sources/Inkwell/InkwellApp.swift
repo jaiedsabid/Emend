@@ -35,6 +35,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return
         }
+        if let i = CommandLine.arguments.firstIndex(of: "--evaltest"), i + 1 < CommandLine.arguments.count {
+            // Scores the grammar pipeline on EvalSet: a local model id, or "configured" for the engine set in Settings.
+            let id = CommandLine.arguments[i + 1]
+            Task {
+                var client: LLMClient?
+                if id == "configured" { client = try? AI.client() }
+                else if let m = ModelStore.shared.model(id), ModelStore.shared.installed.contains(id) { client = LocalClient(model: m, path: ModelStore.shared.path(m).path) }
+                guard let client else { print("No such installed model: \(id)"); exit(1) }
+                let r = await EvalSet.run(client)
+                LlamaEngine.shared.shutdown()
+                exit(r.fixed >= 0.85 && r.kept >= 0.95 ? 0 : 2)
+            }
+            return
+        }
         if CommandLine.arguments.contains("--aitest") { Task { exit(await SelfTest.aiTest() ? 0 : 1) }; return }
         if let i = CommandLine.arguments.firstIndex(of: "--snapshot"), i + 1 < CommandLine.arguments.count {
             Snapshot.run(to: CommandLine.arguments[i + 1]); exit(0)

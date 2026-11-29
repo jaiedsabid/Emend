@@ -111,15 +111,16 @@ struct GeneralPane: View {
                 }
             }
             Section("Checking") {
-                LabeledContent {
-                    HStack {
-                        Slider(value: $settings.checkDelay, in: 0.3...2.0, step: 0.1).frame(width: 180)
-                        Text(String(format: "%.1fs", settings.checkDelay)).monospacedDigit().foregroundStyle(.secondary).frame(width: 36)
-                    }
+                Picker(selection: Binding(get: { settings.checkDelay <= 0.5 ? 0.4 : settings.checkDelay >= 1.0 ? 1.2 : 0.7 },
+                                          set: { settings.checkDelay = $0 })) {
+                    Text("Fast").tag(0.4)
+                    Text("Balanced").tag(0.7)
+                    Text("Relaxed").tag(1.2)
                 } label: {
-                    Text("Wait before checking")
-                    Text("How long after you stop typing. Shorter feels faster, longer uses less AI.")
+                    Text("Check speed")
+                    Text("How soon Inkwell checks after you stop typing. Fast feels instant; Relaxed uses less AI and battery.")
                 }
+                .pickerStyle(.segmented)
             }
             Section("Permission") {
                 LabeledContent {
@@ -226,6 +227,10 @@ struct WritingPane: View {
                 Toggle(isOn: $settings.showExplanations) {
                     Text("Explain each fix")
                     Text("A short line saying why, so you learn as you go.")
+                }
+                Toggle(isOn: $settings.fluency) {
+                    Text("Suggest clearer sentences")
+                    Text("Blue lines offer a clearer or shorter version of a whole sentence. Off, Inkwell marks mistakes only.")
                 }
                 Toggle(isOn: $settings.toneCheck) {
                     Text("Check tone")

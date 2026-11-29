@@ -17,6 +17,9 @@ struct LocalModel: Codable, Identifiable, Equatable {
     var tagline: String
     var isCustom = false
 
+    /// Models under about 1.5 GB (1B parameters) invent grammar mistakes: they only do next-word suggestions.
+    var checksGrammar: Bool { bytes >= 1_500_000_000 }
+
     var url: URL { URL(string: "https://huggingface.co/\(repo)/resolve/main/\(file)")! }
     var pageURL: URL { URL(string: "https://huggingface.co/\(repo)")! }
     var sizeText: String { ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }

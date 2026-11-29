@@ -183,6 +183,8 @@ final class AppSettings: ObservableObject {
     @Published var autoDetectLanguage: Bool { didSet { save("autoDetectLanguage", autoDetectLanguage) } }
     @Published var strictness: Strictness { didSet { save("strictness", strictness) } }
     @Published var showExplanations: Bool { didSet { save("showExplanations", showExplanations) } }
+    /// Blue "could be clearer" rewrites of whole sentences. Off by default: most people want mistakes only.
+    @Published var fluency: Bool { didSet { save("fluency", fluency) } }
     /// Purple line when a sentence doesn't fit the tone.
     @Published var toneCheck: Bool { didSet { save("toneCheck", toneCheck) } }
     /// The user's own chat prompts, shown as chips in the chat panel.
@@ -245,6 +247,7 @@ final class AppSettings: ObservableObject {
         autoDetectLanguage = load("autoDetectLanguage", true)
         strictness = load("strictness", .standard)
         showExplanations = load("showExplanations", true)
+        fluency = load("fluency", false)
         toneCheck = load("toneCheck", true)
         savedPrompts = load("savedPrompts", SavedPrompt.defaults)
         collectStats = load("collectStats", true)
