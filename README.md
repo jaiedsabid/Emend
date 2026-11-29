@@ -37,7 +37,7 @@ You write in a dozen apps a day. Inkwell checks all of them from the menu bar, f
 Mistakes get a line under them as you type. Hover to see the fix, why it's better, and the words around it.
 
 - **Red wavy line:** spelling or grammar.
-- **Blue line:** a sentence that could be clearer or shorter.
+- **Blue line:** a sentence that could be clearer or shorter (optional, off by default).
 - **Purple dashed line:** a sentence that doesn't fit your tone (optional).
 
 <p align="center">
@@ -46,7 +46,7 @@ Mistakes get a line under them as you type. Hover to see the fix, why it's bette
   <a href="images/card-sentence.png"><img src="images/card-sentence.png" alt="A clarity suggestion that rewrites a wordy sentence" width="360"></a>
 </p>
 
-Accept, Ignore, **Fix all** for the whole field, **Add to dictionary**, or turn off a kind of suggestion from the card's **•••** menu. Spelling, a/an, doubled words, commonly confused words, spacing and wordy phrases are caught instantly, even without AI.
+The card shows the whole sentence with every fix in it. Press **Tab** to accept (all the fixes in the sentence, or pick "This one"), **Esc** to ignore, and **Explain** to see why. There's also **Fix all** for the whole field, **Add to dictionary**, and a **•••** menu to turn off a kind of suggestion. In a reply, the quoted email below your text isn't checked. Spelling, a/an, doubled words, commonly confused words, spacing and wordy phrases are caught instantly, even without AI.
 
 ## Improve selected text
 
@@ -58,12 +58,14 @@ Select text in any app and press **⌥ Space** (you can change the shortcut). As
 
 - One-click actions: **Fix grammar**, **Shorter**, **Longer**, **Simpler**, **Friendlier**, **Professional**, **Confident**.
 - **Translate** into any of 19 languages, or **Draft a reply** to a message you selected.
-- Save your own prompts as chips.
+- **Alternatives** for a selected word or short phrase: pick another way to say it.
+- **Refresh** for a different version, **Discard** to close without changes.
+- Save your own prompts as chips, and give each app its own standing instructions.
 - With nothing selected, it writes new text at the cursor.
 
 ## Next-word suggestions
 
-As you type, Inkwell suggests the next few words in gray. Press **Tab** to accept, **→** to take one word, **Esc** to dismiss. Suggestions only show when they're very likely, never invent names, numbers or dates, and match the way you write in that app, whether that's an email or a chat message.
+As you type, Inkwell suggests the next few words in gray. Press **Tab** to accept, **→** to take one word, **Esc** to dismiss; you can change what each key takes. Suggestions only show when they're very likely, never invent names, numbers or dates, and match the way you write in that app, whether that's an email or a chat message.
 
 <p align="center">
   <a href="images/ghost-dark.png"><img src="images/ghost-dark.png" alt="A gray next-word suggestion in dark mode" width="560"></a>
@@ -71,7 +73,11 @@ As you type, Inkwell suggests the next few words in gray. Press **Tab** to accep
   <a href="images/ghost-light.png"><img src="images/ghost-light.png" alt="A gray next-word suggestion in light mode" width="560"></a>
 </p>
 
-Choose a single word, a short phrase or the rest of the sentence. With a local model, Inkwell reads the model's own confidence for every word and stops where it's unsure.
+Choose the longest suggestion, from 1 to 15 words. After a misspelled word, the suggestion is its right spelling. Turn on "Use the conversation on screen" and suggestions fit the message you're replying to. With a local model, Inkwell reads the model's own confidence for every word and stops where it's unsure.
+
+## The editor, for apps that hide their text
+
+A few apps don't let Inkwell read or change their text in place. Press **⌃⌥ Space** to open the editor with your selection (or the whole field), fix everything there, and press **⌘↩** to put it back.
 
 ## Tones and languages
 
@@ -150,6 +156,7 @@ Needs only the Command Line Tools (no Xcode) on macOS 15 or later. `build.sh` do
 ./build.sh                       # dist/Inkwell.app and dist/Inkwell.dmg
 SKIP_DMG=1 ./build.sh            # the app only
 .build/release/Inkwell --selftest
+.build/release/Inkwell --evaltest gemma4-e2b                 # scores grammar fixes and suggestions on sentences with known answers
 .build/debug/Inkwell --snapshot /tmp/inkwell-shots           # renders the main screens to PNG
 dist/Inkwell.app/Contents/MacOS/Inkwell --localtest gemma4-e2b   # downloads a model and runs checks and suggestions
 ```

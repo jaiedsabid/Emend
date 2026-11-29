@@ -40,6 +40,7 @@ The same binary has a few development modes. Run them from `.build/debug/Inkwell
 | `--snapshot DIR` | Renders the main screens to PNG files in DIR: suggestion cards, the Improve panel, the menu, settings panes, onboarding and stats. Run it from the bundled app to get the real icon in the images. |
 | `--localtest MODEL_ID` | Downloads a local model if needed (for example `gemma4-e2b`, `llama32-1b`), then runs a grammar check, a rewrite and about 20 realistic next-word cases through both suggestion paths. |
 | `INKWELL_CHECK_TEXT="…" … --localtest MODEL_ID` | Checks your own text instead and prints the model's raw reply, to see why a suggestion appears. |
+| `--evaltest MODEL_ID` | Scores the grammar pipeline on 60 sentences with mistakes and 30 correct ones (`EvalSet.swift`), then next-word suggestions on 26 cases. Use `configured` for the engine set in Settings. Run it after any change to a prompt or a safety check; it exits non-zero under 85% fixed, 95% kept or 80% right. |
 | `--aitest` | Runs a check and a rewrite against the AI engine set up in Settings. Cloud engines use your key and cost a little. |
 | `--models PROVIDER` | Lists the models a provider offers with your key (`anthropic`, `openai`, `gemini`, `openrouter`, `ollama`). |
 
@@ -59,7 +60,9 @@ All sources are in `Sources/Inkwell`.
 | `InkwellApp.swift` | App start-up, the command-line modes, the Settings and onboarding windows, and the Dock icon while a window is open. |
 | `Coordinator.swift` | The heart. Polls the focused text field four times a second through Accessibility, feeds the text to the checker and the autocomplete, lays out underlines, and handles hover, accept, fix all and undo. |
 | `AX.swift` | Accessibility helpers: focused element, value, selection, word bounds, secure-field and search-field detection, and the Chromium/Electron switches. |
-| `Checker.swift` | Splits text into sentences and caches AI results per sentence. Merges spelling, local rules, punctuation rules and AI issues. Holds the AI check prompt and its parser, plus the guards that check an AI fix is real (kind check, doubled punctuation, closest spelling fix). |
+| `Checker.swift` | Splits text into sentences and caches AI results per sentence. The grammar pass (`CorrectPrompt`) asks the model for each sentence corrected, diffs it into fixes and applies the safety checks; the optional style pass (`CheckPrompt`) adds clarity and tone rewrites. Merges spelling, local rules, punctuation rules and AI fixes, skips quoted email text, and remembers accepted fixes so a fixed sentence isn't checked again. |
+| `EditorPanel.swift` | The editor window for text Inkwell can't mark in place, and `GrammarService`, which checks a whole text in one go. |
+| `EvalSet.swift` | The sentences and cases with known answers behind `--evaltest`. |
 | `Rules.swift` | Instant offline English rules: doubled words, a/an, confused words, spacing, intro commas, wordy phrases. |
 | `Autocomplete.swift` | Next-word suggestions. With local models it continues the text directly and scores each word by probability; with cloud and Apple models it uses an instruction prompt. Also handles macOS word completions, the Tab, → and Esc key tap, and accepting. |
 | `LlamaEngine.swift` | llama.cpp wrapper: loading models, chat formatting, grammar-constrained JSON, plain continuation with token healing, and reusing the prompt prefix between requests. |

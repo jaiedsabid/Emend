@@ -100,7 +100,8 @@ final class Coordinator: ObservableObject {
                           settings.$localModelID.dropFirst().map { _ in () })
             .sink { [weak self] in DispatchQueue.main.async { self?.checker.invalidate() } }.store(in: &bag)
         settings.$customTones.dropFirst().sink { [weak self] _ in DispatchQueue.main.async { self?.checker.invalidate() } }.store(in: &bag)
-        Publishers.Merge(settings.$disabledApps.dropFirst().map { _ in () }, settings.$disabledSites.dropFirst().map { _ in () })
+        Publishers.Merge4(settings.$disabledApps.dropFirst().map { _ in () }, settings.$disabledSites.dropFirst().map { _ in () },
+                          settings.$noGrammarApps.dropFirst().map { _ in () }, settings.$noSuggestionApps.dropFirst().map { _ in () })
             .sink { [weak self] in DispatchQueue.main.async { self?.refreshNow() } }.store(in: &bag)
         installMouseMonitors()
     }
@@ -186,9 +187,12 @@ final class Coordinator: ObservableObject {
                 Stats.shared.wordsWritten(added, app: front.localizedName)
             }
             lastWordCount = words
-            checker.textChanged(value, cursor: AX.selectedRange(el)?.location)
+            // Grammar can be off in this app while suggestions stay on.
+            if settings.noGrammarApps.contains(front.bundleIdentifier ?? "") { checker.reset() }
+            else { checker.textChanged(value, cursor: AX.selectedRange(el)?.location) }
         }
-        Autocomplete.shared.update(element: el, value: value, selection: AX.selectedRange(el))
+        if settings.noSuggestionApps.contains(front.bundleIdentifier ?? "") { Autocomplete.shared.dismiss(reset: true) }
+        else { Autocomplete.shared.update(element: el, value: value, selection: AX.selectedRange(el)) }
         // Positions move when the field scrolls or the window moves, so re-measure regularly.
         if checker.issues.count <= 30 || tickCount % 4 == 0 { layout() }
     }

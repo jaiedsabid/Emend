@@ -66,6 +66,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Coordinator.shared.start()
         Hotkey.shared.action = { ChatController.shared.open() }
         settings.$hotkey.sink { Hotkey.shared.register($0) }.store(in: &bag)
+        Hotkey.editor.action = { EditorController.shared.open() }
+        settings.$editorHotkey.sink { Hotkey.editor.register($0) }.store(in: &bag)
 
         // Clear an expired pause so the menu bar icon updates.
         pauseTimer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { _ in

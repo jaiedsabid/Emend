@@ -53,7 +53,7 @@ struct StatsPane: View {
                 }
             }
 
-            Section("Your most common mistakes") {
+            Section("Mistakes you repeat") {
                 if s.topMistakes.isEmpty {
                     Text("Nothing yet. Fixes you accept show up here.").foregroundStyle(.secondary)
                 }

@@ -220,6 +220,11 @@ final class AppSettings: ObservableObject {
     @Published var suggestionsPausedUntil: Date? { didSet { save("suggestionsPausedUntil", suggestionsPausedUntil) } }
     /// The user's own instructions per app (bundle identifier), for suggestions and rewrites: "Keep it short in Slack."
     @Published var appInstructions: [String: String] { didSet { save("appInstructions", appInstructions) } }
+    /// Apps (bundle identifiers) where only one half of Inkwell is off.
+    @Published var noGrammarApps: Set<String> { didSet { save("noGrammarApps", noGrammarApps) } }
+    @Published var noSuggestionApps: Set<String> { didSet { save("noSuggestionApps", noSuggestionApps) } }
+    /// Opens the editor window, for text Inkwell can't change in place.
+    @Published var editorHotkey: Shortcut { didSet { save("editorHotkey", editorHotkey) } }
     var suggestionsPaused: Bool { suggestionsPausedUntil.map { $0 > Date() } ?? false }
 
     // Apps & privacy
@@ -289,6 +294,9 @@ final class AppSettings: ObservableObject {
         suggestSpelling = load("suggestSpelling", true)
         suggestionsPausedUntil = load("suggestionsPausedUntil", nil as Date?)
         appInstructions = load("appInstructions", [:])
+        noGrammarApps = load("noGrammarApps", [])
+        noSuggestionApps = load("noSuggestionApps", [])
+        editorHotkey = load("editorHotkey", Shortcut(keyCode: UInt32(kVK_Space), modifiers: UInt32(controlKey | optionKey), key: "Space"))
         appTones = load("appTones", [:])
         disabledApps = load("disabledApps", Self.defaultDisabledApps)
         disabledSites = load("disabledSites", [])

@@ -139,6 +139,37 @@ enum TextTools {
         return i.replacement == i.original ? nil : i
     }
 
+    /// Where the quoted part of an email starts (UTF-16 offset): the "On … wrote:" line, a forwarded-message divider,
+    /// an Outlook header block, or the first run of ">" lines. Text from there on was written by someone else and is
+    /// not checked.
+    static func quoteStart(_ text: String) -> Int? {
+        let ns = text as NSString
+        var found: Int?
+        var offset = 0
+        var quoteRun = 0, quoteRunStart = 0
+        ns.enumerateSubstrings(in: NSRange(location: 0, length: ns.length), options: [.byLines, .substringNotRequired]) { _, range, enclosing, stop in
+            let line = ns.substring(with: range).trimmingCharacters(in: .whitespaces)
+            let lower = line.lowercased()
+            offset = range.location
+            let attribution = (lower.hasPrefix("on ") && (lower.hasSuffix("wrote:") || lower.hasSuffix("wrote :")) && line.count < 200)
+                || lower.hasPrefix("-----original message") || lower.hasPrefix("begin forwarded message")
+                || lower.hasPrefix("---------- forwarded message") || lower == "________________________________"
+            if attribution, range.location > 0 { found = range.location; stop.pointee = true; return }
+            // "From: … / Sent: … / To: …" block
+            if lower.hasPrefix("from:"), range.location > 0 {
+                let rest = ns.substring(from: NSMaxRange(enclosing)).prefix(300).lowercased()
+                if rest.contains("sent:") || rest.contains("date:"), rest.contains("to:") || rest.contains("subject:") { found = range.location; stop.pointee = true; return }
+            }
+            if line.hasPrefix(">") {
+                if quoteRun == 0 { quoteRunStart = range.location }
+                quoteRun += 1
+                if quoteRun >= 2, quoteRunStart > 0 { found = quoteRunStart; stop.pointee = true }
+            } else if !line.isEmpty { quoteRun = 0 }
+        }
+        _ = offset
+        return found
+    }
+
     /// Finds `needle` in `haystack` (exact first, then ignoring case). UTF-16 range.
     static func locate(_ needle: String, in haystack: String) -> NSRange? {
         guard !needle.isEmpty else { return nil }
@@ -827,7 +858,8 @@ final class Checker: ObservableObject {
     }
 
     func recompute() {
-        let sentences = TextTools.sentences(text)
+        let quote = TextTools.quoteStart(text) ?? Int.max
+        let sentences = TextTools.sentences(text).filter { $0.range.location < quote }
         var ai: [Issue] = []
         let wantsStyle = AppSettings.shared.fluency || AppSettings.shared.toneCheck
         for s in sentences {
@@ -881,6 +913,7 @@ final class Checker: ObservableObject {
         }
         let s = AppSettings.shared
         let merged = (ai + local)
+            .filter { $0.range.location < quote }
             .filter { !dismissed.contains($0.dismissKey) && !s.ignoredSuggestions.contains($0.dismissKey) && !s.disabledKinds.contains($0.kind) }
             .sorted { $0.range.location < $1.range.location }
         let withContext = merged.compactMap { TextTools.withoutDoubledPunctuation($0, in: text as NSString) }
@@ -922,7 +955,8 @@ final class Checker: ObservableObject {
 
         if status == .modelTooSmall { status = .idle }
 
-        let sentences = TextTools.sentences(text).filter { $0.text.count >= 3 }
+        let quote = TextTools.quoteStart(text) ?? Int.max
+        let sentences = TextTools.sentences(text).filter { $0.text.count >= 3 && $0.range.location < quote }
         // Grammar first. Once every sentence has that, the optional style pass (clearer sentences, tone).
         var style = false
         var pending = sentences.filter { cache[key($0.text)] == nil && !inFlight.contains(key($0.text)) }

@@ -237,6 +237,21 @@ enum SelfTest {
             let req = Autocomplete.request(before: "Not yet. I'll let you know", context: ctx, length: .phrase, tone: .natural, language: "English (US)")
             check(req.contains("Is the release build ready") && req.contains("Keep it short.") && req.contains("⟦CURSOR⟧"), "suggestion: request carries screen context and app instructions")
         }
+        do {
+            let mail = "Thanks, I will recieve it tomorrow.\n\nOn Mon, 3 Nov 2026 at 10:12, Sam Lee <sam@example.com> wrote:\n> Their is a problem with the the invoice.\n> Can you check?"
+            let q = TextTools.quoteStart(mail)
+            check(q != nil && (mail as NSString).substring(from: q!).hasPrefix("On Mon"), "quoted: finds where the quoted email starts")
+            check(TextTools.quoteStart("On Monday we wrote: nothing.\nSecond line here.") == nil && TextTools.quoteStart("Just a normal note.\nWith two lines.") == nil, "quoted: ordinary text has no quote")
+            check(TextTools.quoteStart("My reply.\n\nFrom: Sam Lee\nSent: Monday\nTo: Me\nSubject: Hi\n\nOld text") != nil
+                  && TextTools.quoteStart("Reply here\n> quoted one\n> quoted two") != nil, "quoted: Outlook header and > lines")
+            let fixes = GrammarService.merge(ai: [], in: mail, language: WritingLanguage.all[0], quote: q ?? .max)
+            check(fixes.contains { $0.original == "recieve" } && !fixes.contains { $0.original.lowercased().hasPrefix("their") || $0.original == "the the" }, "quoted: the reply is checked, the quoted part is not")
+            let txt = "I has a apple."
+            let two = [Issue(range: NSRange(location: 2, length: 3), kind: .grammar, original: "has", replacement: "have", explanation: ""),
+                       Issue(range: NSRange(location: 6, length: 1), kind: .grammar, original: "a", replacement: "an", explanation: "")]
+            check(GrammarService.applyAll(two, to: txt) == "I have an apple." && GrammarService.apply(two[0], to: txt) == "I have a apple.", "editor: fixes apply to its text")
+            check(ChatModel.alternatives(from: "1. glad\n- happy\n• pleased\n\"delighted\"\nglad") == ["glad", "happy", "pleased", "delighted"], "alternatives: list cleaned up")
+        }
         check(Autocomplete.firstWord(of: " quick brown") == " quick" && Autocomplete.firstWord(of: "s, then") == "s,", "suggestion: first word")
         check(Autocomplete.worthSuggesting("Hello, I am writing") && !Autocomplete.worthSuggesting("Hi") && !Autocomplete.worthSuggesting("Some text here\n"), "suggestion: when to suggest")
         check(!Autocomplete.worthSuggesting("That went well. ") && !Autocomplete.worthSuggesting("That went well. We"), "suggestion: not at a new sentence")

@@ -21,6 +21,11 @@ All notable changes to Inkwell are listed here. The format follows [Keep a Chang
 - **Spelling fix as a suggestion.** After a misspelled word and a space, the suggestion is its right spelling; Tab swaps it in.
 - **Instructions per app** in Settings → Apps & Websites (•••), used for rewrites and for suggestions with a cloud or Apple model.
 - **Pause suggestions only** for 15 minutes or 1 hour from the menu bar.
+- **Editor window** (⌃⌥ Space, or "Open the editor" in the menu): check and fix text from apps where Inkwell can't show its lines. It opens with your selection or the whole field; ⌘↩ puts the result back, ⇧⌘↩ copies it.
+- **Alternatives.** Select a word or short phrase, press ⌥ Space and choose Alternatives to pick another way to say it.
+- **Refresh and Discard** in the Improve panel: try again for a different version, or close without changing your text.
+- **Per-app switches** for grammar and for next-word suggestions (Settings → Apps & Websites → •••), so one can be off while the other stays on.
+- **Quoted email text is skipped.** In a reply, Inkwell checks what you wrote, not the message below "On … wrote:", a forwarded-message line, an Outlook header block or ">" lines.
 - `--evaltest MODEL_ID` scores the grammar engine on 90 sentences with known answers, and next-word suggestions on 26 cases.
 
 ## [0.2.0] - 2026-11-23

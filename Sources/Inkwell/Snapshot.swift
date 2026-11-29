@@ -36,6 +36,15 @@ enum Snapshot {
                               replacement: "We can start the project next week.", explanation: "Shorter, same meaning.")]
         render(SuggestionCardView(model: light, actions: .init(accept: { _ in }, dismiss: { _ in })), "card-sentence-light", url)
         render(ChatView(model: chat, accept: {}, close: {}), "chat", url)
+        let alt = ChatModel()
+        alt.source = "very happy"
+        alt.turns = [ChatModel.Turn(prompt: "Alternatives", isAlternatives: true, result: "delighted\nthrilled\noverjoyed\nreally pleased\nglad\nover the moon")]
+        render(ChatView(model: alt, accept: {}, close: {}), "chat-alternatives", url)
+        let ed = EditorModel()
+        ed.text = "Hi Maya, I has a few notes on the draft and I recieve the new numbers. Their is one more thing to discuss."
+        ed.fixes = GrammarService.merge(ai: [Issue(range: NSRange(location: 11, length: 3), kind: .grammar, original: "has", replacement: "have", explanation: "")], in: ed.text, language: WritingLanguage.all[0])
+        ed.editable = true
+        render(EditorView(model: ed, putBack: {}, copy: {}, close: {}), "editor", url)
         render(ToneEditor(draft: CustomTone(name: "Warm but brief", guidance: "Warm but brief.", symbol: "heart")).background(Color(nsColor: .windowBackgroundColor)), "tone-editor", url)
         let punct = CardModel()
         punct.issues = [Checker.addContext(Issue(range: NSRange(location: 21, length: 4), kind: .punctuation, original: "soon", replacement: "soon.", explanation: "End the sentence with a full stop."), in: "We should meet again soon" as NSString)]

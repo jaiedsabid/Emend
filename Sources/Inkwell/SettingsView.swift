@@ -109,6 +109,12 @@ struct GeneralPane: View {
                     Text("Improve selected text")
                     Text("Select text in any app and press this to open the chat panel. Click the shortcut to change it.")
                 }
+                LabeledContent {
+                    ShortcutRecorder(shortcut: $settings.editorHotkey, target: .editor, fallback: Shortcut(keyCode: 49, modifiers: UInt32(4096 | 2048), key: "Space"))
+                } label: {
+                    Text("Open the editor")
+                    Text("A window to check and fix text from apps where Inkwell can't show its lines. It opens with your selection, and ⌘↩ puts the result back.")
+                }
             }
             Section("Checking") {
                 Picker(selection: Binding(get: { settings.checkDelay <= 0.5 ? 0.4 : settings.checkDelay >= 1.0 ? 1.2 : 0.7 },
@@ -488,7 +494,8 @@ struct AppsPane: View {
             guard let id = app.bundleIdentifier, id != Bundle.main.bundleIdentifier, seen.insert(id).inserted else { continue }
             out.append(AppEntry(id: id, name: app.localizedName ?? id, icon: app.icon))
         }
-        for id in Set(settings.appTones.keys).union(settings.disabledApps).union(settings.appInstructions.keys) where !seen.contains(id) {
+        for id in Set(settings.appTones.keys).union(settings.disabledApps).union(settings.appInstructions.keys)
+            .union(settings.noGrammarApps).union(settings.noSuggestionApps) where !seen.contains(id) {
             guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { continue }
             seen.insert(id)
             out.append(AppEntry(id: id, name: FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: ""),
@@ -899,15 +906,18 @@ struct ModelField: View {
 /// Click, then press the keys you want. Esc cancels.
 struct ShortcutRecorder: View {
     @Binding var shortcut: Shortcut
+    /// Which global shortcut this sets, and what its reset button goes back to.
+    var target: Hotkey = .shared
+    var fallback: Shortcut = .default
     @StateObject private var rec = ShortcutRecording()
     @ObservedObject private var hotkey = Hotkey.shared
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 4) {
             HStack(spacing: 6) {
-                if shortcut != .default && !rec.recording {
-                    Button { rec.set(.default, into: $shortcut) } label: { Image(systemName: "arrow.counterclockwise") }
-                        .buttonStyle(.borderless).help("Use the default, \(Shortcut.default.label)")
+                if shortcut != fallback && !rec.recording {
+                    Button { rec.set(fallback, into: $shortcut) } label: { Image(systemName: "arrow.counterclockwise") }
+                        .buttonStyle(.borderless).help("Use the default, \(fallback.label)")
                 }
                 Button { rec.recording ? rec.stop() : rec.start(into: $shortcut) } label: {
                     HStack(spacing: 6) {
@@ -930,12 +940,13 @@ struct ShortcutRecorder: View {
                 .help(rec.recording ? "Press Esc to cancel" : "Click to change")
             }
             if let error = rec.error { Text(error).font(.caption).foregroundStyle(.red) }
-            else if hotkey.taken && !rec.recording {
+            else if target.taken && !rec.recording {
                 Text("Another app uses this shortcut. Click it to choose a different one.").font(.caption).foregroundStyle(.orange)
-            } else if let other = hotkey.likelyClash(for: shortcut), !rec.recording {
+            } else if target === Hotkey.shared, let other = hotkey.likelyClash(for: shortcut), !rec.recording {
                 Text("\(other) may also use this shortcut.").font(.caption).foregroundStyle(.orange)
             }
         }
+        .onAppear { rec.hotkey = target }
         .onDisappear { rec.stop() }
     }
 }
@@ -945,11 +956,12 @@ final class ShortcutRecording: ObservableObject {
     @Published var recording = false
     @Published var error: String?
     private var monitor: Any?
+    var hotkey: Hotkey = .shared
 
     func start(into binding: Binding<Shortcut>) {
         error = nil
         recording = true
-        Hotkey.shared.suspend()
+        hotkey.suspend()
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self else { return event }
             if event.keyCode == 53 { self.stop(); return nil }          // Esc
@@ -968,14 +980,14 @@ final class ShortcutRecording: ObservableObject {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
         recording = false
-        Hotkey.shared.resume()
+        hotkey.resume()
     }
 
     func set(_ s: Shortcut, into binding: Binding<Shortcut>) {
         let old = binding.wrappedValue
-        guard Hotkey.shared.register(s) else {
+        guard hotkey.register(s) else {
             error = "\(s.label) is used by another app. Try a different one."
-            Hotkey.shared.register(old)
+            hotkey.register(old)
             return
         }
         error = nil
@@ -991,7 +1003,13 @@ struct AppExtras: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Instructions for \(appName)").font(.callout.weight(.medium))
+            Toggle("Check spelling and grammar", isOn: Binding(
+                get: { !settings.noGrammarApps.contains(appID) },
+                set: { if $0 { settings.noGrammarApps.remove(appID) } else { settings.noGrammarApps.insert(appID) } }))
+            Toggle("Suggest next words", isOn: Binding(
+                get: { !settings.noSuggestionApps.contains(appID) },
+                set: { if $0 { settings.noSuggestionApps.remove(appID) } else { settings.noSuggestionApps.insert(appID) } }))
+            Text("Instructions for \(appName)").font(.callout.weight(.medium)).padding(.top, 4)
             TextField("For example: keep it short and casual, no sign-offs", text: Binding(
                 get: { settings.appInstructions[appID] ?? "" },
                 set: { settings.appInstructions[appID] = $0.isEmpty ? nil : String($0.prefix(300)) }), axis: .vertical)

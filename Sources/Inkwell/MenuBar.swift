@@ -81,6 +81,7 @@ struct MenuContent: View {
                     appCard
                     writingCard
                     improveButton.padding(.top, 2)
+                    editorButton.padding(.top, -4)
                 }
                 .padding(.horizontal, 14).padding(.bottom, 12)
             }
@@ -358,6 +359,24 @@ struct MenuContent: View {
         .buttonStyle(PrimaryButtonStyle(fullWidth: true))
         .accessibilityLabel("Improve selected text")
         .accessibilityHint("Shortcut \(settings.hotkey.label)")
+    }
+
+    /// For apps where Inkwell can't draw its lines: check the text in Inkwell's own window.
+    private var editorButton: some View {
+        Button { closeMenu(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { EditorController.shared.open() } } label: {
+            HStack {
+                Image(systemName: "square.and.pencil")
+                Text("Open the editor")
+                Spacer()
+                Text(settings.editorHotkey.label).font(.system(size: 11, weight: .medium)).opacity(0.6)
+            }
+            .font(.system(size: 12.5))
+            .padding(.horizontal, 10).frame(minHeight: 30)
+            .background(Card())
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Open the editor")
     }
 
     // MARK: Footer
