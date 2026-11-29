@@ -23,10 +23,12 @@
 
 You write in a dozen apps a day. Inkwell checks all of them from the menu bar, fixes what's wrong in place, and helps you say it better, without sending your writing anywhere you didn't choose.
 
-- ✅ **Works where you write.** Mail, Slack, Notes, Messages, browsers, Google Docs, Notion, Discord and most other Mac apps.
-- ✅ **Fixes in place.** Hover an underline, press **Accept**, and the text changes right in the app. Undo is one click away.
-- ✅ **Rewrite anything.** Select text, press **⌥ Space**, and ask for any change: shorter, friendlier, more professional, translated, or a reply.
-- ✅ **Finishes your sentences.** Gray next-word suggestions you accept with **Tab**, shown only when Inkwell is sure.
+- ✅ **Works where you write.** Mail, Slack, Notes, Messages, browsers, Google Docs, Notion, Discord and most other Mac apps, plus an editor window for the few that hide their text.
+- ✅ **Fixes in place.** Hover an underline, press **Tab**, and the sentence is fixed right in the app. Undo is one click away.
+- ✅ **Marks mistakes, not opinions.** A correct word is never swapped for a synonym, and a sentence you fixed isn't flagged again.
+- ✅ **Rewrite anything.** Select text, press **⌥ Space**, and ask for any change: shorter, friendlier, more professional, translated, another word, or a reply.
+- ✅ **Finishes your sentences.** Gray next-word suggestions you accept with **Tab**, shown only when Inkwell is sure, and able to fit the message you're replying to.
+- ✅ **41 languages** in 63 regional varieties.
 - ✅ **Your AI, your choice.** A free local model that runs on your Mac, Apple's on-device model, or your own key for Claude, OpenAI, Gemini, OpenRouter or Ollama.
 - ✅ **Private by design.** No account, no analytics, no tracking. Spelling works offline, password fields are never read, and with a local model nothing you write leaves your Mac.
 - ✅ **Native and light.** A small Swift app that sits in the menu bar.
@@ -41,8 +43,8 @@ Mistakes get a line under them as you type. Hover to see the fix, why it's bette
 - **Purple dashed line:** a sentence that doesn't fit your tone (optional).
 
 <p align="center">
-  <a href="images/card-word.png"><img src="images/card-word.png" alt="A grammar suggestion: has becomes have, with the reason" width="320"></a>
-  &nbsp;&nbsp;
+  <a href="images/card-word.png"><img src="images/card-word.png" alt="The suggestion card showing a whole sentence with two fixes, Accept all, This one and Ignore" width="420"></a>
+  <br><br>
   <a href="images/card-sentence.png"><img src="images/card-sentence.png" alt="A clarity suggestion that rewrites a wordy sentence" width="360"></a>
 </p>
 
@@ -59,6 +61,11 @@ Select text in any app and press **⌥ Space** (you can change the shortcut). As
 - One-click actions: **Fix grammar**, **Shorter**, **Longer**, **Simpler**, **Friendlier**, **Professional**, **Confident**.
 - **Translate** into any of 41 languages, or **Draft a reply** to a message you selected.
 - **Alternatives** for a selected word or short phrase: pick another way to say it.
+
+<p align="center">
+  <a href="images/chat-alternatives.png"><img src="images/chat-alternatives.png" alt="Alternatives for the words very happy, shown as chips to pick from" width="480"></a>
+</p>
+
 - **Refresh** for a different version, **Discard** to close without changes.
 - Save your own prompts as chips, give every app or each app standing instructions, and have a result read aloud.
 - **Snippets:** type a short code such as `;sig` in any app and Tab swaps in your saved text.
@@ -74,11 +81,26 @@ As you type, Inkwell suggests the next few words in gray. Press **Tab** to accep
   <a href="images/ghost-light.png"><img src="images/ghost-light.png" alt="A gray next-word suggestion in light mode" width="560"></a>
 </p>
 
-Choose the longest suggestion, from 1 to 15 words. After a misspelled word, the suggestion is its right spelling. Turn on "Use the conversation on screen" and suggestions fit the message you're replying to. With a local model, Inkwell reads the model's own confidence for every word and stops where it's unsure.
+Choose the longest suggestion, from 1 to 15 words. With a local model, Inkwell reads the model's own confidence for every word and stops where it's unsure.
+
+More that suggestions can do, each a switch in Settings → Writing:
+
+- **Fit the conversation:** read the message you're replying to, so the suggestion answers it.
+- **Fix the word you just misspelled:** after a misspelled word, the suggestion is its right spelling.
+- **My other language:** type a word in your other language mid-sentence ("pass me the *cuchara*") and get it in the language you're writing.
+- **Learn how I write:** remember your finished sentences, encrypted on your Mac, so suggestions sound like you.
+- **Snippets, file paths and the clipboard:** expand `;sig` into saved text, finish a path after `~/`, or let suggestions see what you copied.
+- **Your keys:** choose what Tab and → take, and add Left Shift, Option, Control, Return, Space or your own shortcut.
 
 ## The editor, for apps that hide their text
 
 A few apps don't let Inkwell read or change their text in place. Press **⌃⌥ Space** to open the editor with your selection (or the whole field), fix everything there, and press **⌘↩** to put it back.
+
+<p align="center">
+  <a href="images/editor.png"><img src="images/editor.png" alt="The editor window listing three suggestions with Accept buttons and Fix all" width="520"></a>
+</p>
+
+Prefer clicking? Turn on the **Inkwell button** (Settings → General) for a small button in the corner of the field you're typing in: rewrite, translate or open the editor from its menu.
 
 ## Tones and languages
 
@@ -103,7 +125,7 @@ Everything you change often is one click away: turn Inkwell off everywhere, paus
 Words written, fixes accepted by topic, rewrites, the mistakes you repeat and where you write most, for today, 7 days or 30 days. Turn on the fix history to search what you fixed and to practise with questions made from your own mistakes. Everything stays on your Mac.
 
 <p align="center">
-  <a href="images/settings-stats.png"><img src="images/settings-stats.png" alt="Writing stats with words per day and fixes by type" width="100%"></a>
+  <a href="images/stats.png"><img src="images/stats.png" alt="Writing stats: words per day, fixes by type and by topic, and the mistakes you repeat" width="560"></a>
 </p>
 
 ## Choose your AI
@@ -116,6 +138,8 @@ Spelling and the instant checks work with no AI at all. For grammar, clarity, re
 | **Apple on-device** (macOS 26 with Apple Intelligence) | Free | Nowhere. |
 | **Ollama** | Free | Nowhere, if Ollama runs on your Mac. |
 | **Anthropic, OpenAI, Google Gemini, OpenRouter** | Your own API key | To the provider you chose, under their terms. Keys are stored in the macOS Keychain. |
+
+Pick a local model of about 2 GB or more for grammar (Inkwell recommends one for your Mac); smaller ones only do next-word suggestions. With several models downloaded you can give suggestions, rewrites and explanations a model each, and keep suggestions on a local model even when a cloud AI does the checks.
 
 ## Install
 
