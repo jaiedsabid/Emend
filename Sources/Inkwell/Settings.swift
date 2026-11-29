@@ -153,6 +153,19 @@ struct Shortcut: Codable, Equatable {
     ]
 }
 
+/// What one key press takes from a next-word suggestion.
+enum AcceptAmount: String, CaseIterable, Codable, Identifiable {
+    case all, word, nothing
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .all: "Everything"
+        case .word: "One word"
+        case .nothing: "Nothing"
+        }
+    }
+}
+
 /// All user settings, saved in UserDefaults as they change.
 @MainActor
 final class AppSettings: ObservableObject {
@@ -192,7 +205,22 @@ final class AppSettings: ObservableObject {
     @Published var collectStats: Bool { didSet { save("collectStats", collectStats) } }
     /// Gray next-word suggestions after the cursor.
     @Published var autocomplete: Bool { didSet { save("autocomplete", autocomplete) } }
-    @Published var completionLength: CompletionLength { didSet { save("completionLength", completionLength) } }
+    /// Longest suggestion, in words (1, 2, 4, 7, 10 or 15).
+    @Published var suggestionWords: Int { didSet { save("suggestionWords", suggestionWords) } }
+    /// How much the model is asked for, from the word limit.
+    var completionLength: CompletionLength { suggestionWords <= 1 ? .word : suggestionWords <= 7 ? .phrase : .sentence }
+    /// What Tab and → take from a suggestion.
+    @Published var tabAccepts: AcceptAmount { didSet { save("tabAccepts", tabAccepts) } }
+    @Published var arrowAccepts: AcceptAmount { didSet { save("arrowAccepts", arrowAccepts) } }
+    /// Lets suggestions read the text on screen near the field (the message being replied to). Off by default.
+    @Published var suggestionContext: Bool { didSet { save("suggestionContext", suggestionContext) } }
+    /// Offers the right spelling for a misspelled word just before the cursor.
+    @Published var suggestSpelling: Bool { didSet { save("suggestSpelling", suggestSpelling) } }
+    /// Suggestions (only) are off until this time.
+    @Published var suggestionsPausedUntil: Date? { didSet { save("suggestionsPausedUntil", suggestionsPausedUntil) } }
+    /// The user's own instructions per app (bundle identifier), for suggestions and rewrites: "Keep it short in Slack."
+    @Published var appInstructions: [String: String] { didSet { save("appInstructions", appInstructions) } }
+    var suggestionsPaused: Bool { suggestionsPausedUntil.map { $0 > Date() } ?? false }
 
     // Apps & privacy
     /// Tone per app, by bundle identifier. Apps not listed use `tone`.
@@ -252,7 +280,15 @@ final class AppSettings: ObservableObject {
         savedPrompts = load("savedPrompts", SavedPrompt.defaults)
         collectStats = load("collectStats", true)
         autocomplete = load("autocomplete", true)
-        completionLength = load("completionLength", .phrase)
+        // Older versions stored a length name instead of a word count.
+        let oldLength = load("completionLength", CompletionLength.phrase)
+        suggestionWords = load("suggestionWords", oldLength == .word ? 1 : oldLength == .sentence ? 15 : 7)
+        tabAccepts = load("tabAccepts", .all)
+        arrowAccepts = load("arrowAccepts", .word)
+        suggestionContext = load("suggestionContext", false)
+        suggestSpelling = load("suggestSpelling", true)
+        suggestionsPausedUntil = load("suggestionsPausedUntil", nil as Date?)
+        appInstructions = load("appInstructions", [:])
         appTones = load("appTones", [:])
         disabledApps = load("disabledApps", Self.defaultDisabledApps)
         disabledSites = load("disabledSites", [])

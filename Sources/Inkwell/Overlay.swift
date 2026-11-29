@@ -186,12 +186,13 @@ extension OverlayCanvas {
         let size = text.size(withAttributes: attrs)
         let hintAttrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: max(9, g.fontSize * 0.62), weight: .semibold),
                                                         .foregroundColor: NSColor(white: 0.5, alpha: 0.9)]
-        let hint = "tab" as NSString
+        let hint = g.hint as NSString
         let hintSize = hint.size(withAttributes: hintAttrs)
-        let hintW = hintSize.width + 10
+        let hintW = g.hint.isEmpty ? 0 : hintSize.width + 10
         let textW = min(size.width, max(0, local.width - hintW - 6))
         let y = local.minY + (local.height - size.height) / 2
         text.draw(with: CGRect(x: local.minX, y: y, width: textW, height: size.height), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: attrs)
+        guard !g.hint.isEmpty else { return }
         let pill = CGRect(x: local.minX + textW + 6, y: local.midY - (hintSize.height + 2) / 2, width: hintW, height: hintSize.height + 2)
         let path = NSBezierPath(roundedRect: pill, xRadius: 4, yRadius: 4)
         NSColor(white: 0.5, alpha: 0.6).setStroke()

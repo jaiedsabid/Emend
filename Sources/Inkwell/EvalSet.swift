@@ -147,4 +147,62 @@ enum EvalSet {
         print(String(format: "Time: %.0fs for %d sentences", Date().timeIntervalSince(start), mistakes.count + correct.count))
         return (f, k)
     }
+
+    /// Next-word cases: the text, what's on screen (the conversation), and the acceptable ways the suggestion may start.
+    /// An empty `expect` means nothing can be predicted there, so showing nothing is the right answer.
+    struct Suggest { var before: String; var screen = ""; var expect: [String] }
+    static let suggestions: [Suggest] = [
+        .init(before: "Let me know if you have any", expect: ["questions"]),
+        .init(before: "I hope this email finds you", expect: ["well"]),
+        .init(before: "Thanks for the upd", expect: ["ate"]),
+        .init(before: "Please find the attached invo", expect: ["ice"]),
+        .init(before: "Sorry for the late rep", expect: ["ly"]),
+        .init(before: "Looking forward to hearing from", expect: ["you"]),
+        .init(before: "Our queries were taking too", expect: ["long", "much"]),
+        .init(before: "I'm out of the office until Monday with limited access to", expect: ["email", "my email"]),
+        .init(before: "If you have any questions,", expect: ["please", "feel free", "let me know", "don't hesitate", "just"]),
+        .init(before: "omg congrats on the new job!! when do you", expect: ["start"]),
+        .init(before: "I'll send it over as soon as", expect: ["possible", "I can", "I"]),
+        .init(before: "Thank you so much for your", expect: ["help", "time", "support", "patience", "kind"]),
+        .init(before: "Have a great", expect: ["day", "weekend", "week", "evening", "time"]),
+        .init(before: "It was nice to meet", expect: ["you"]),
+        .init(before: "Could you please let me", expect: ["know"]),
+        .init(before: "The contract renewal is due on", expect: []),
+        .init(before: "The meeting has been moved to", expect: []),
+        .init(before: "My phone number is", expect: []),
+        .init(before: "Groceries: eggs, milk, bread,", expect: []),
+        .init(before: "In this paper, we propose a novel approach to", expect: []),
+        // With the conversation on screen
+        .init(before: "Not yet. I'll let you know as soon as", screen: "Priya 6:47 PM\nIs the release build ready for QA yet?", expect: ["it's", "it is", "it"]),
+        .init(before: "Sure, I can send you the", screen: "Sam 2:10 PM\nCan you send me the slides from yesterday's workshop?", expect: ["slides"]),
+        .init(before: "Yes, Friday works for", screen: "Maya 9:02 AM\nDoes Friday at 3 work for a quick call?", expect: ["me", "a quick call"]),
+        .init(before: "Thanks, I got the", screen: "Tom 4:15 PM\nI just emailed you the invoice. Did it arrive?", expect: ["invoice"]),
+        .init(before: "Happy birthday! Hope you have a great", screen: "Alex 8:00 AM\nIt's my birthday today!", expect: ["day", "one", "birthday"]),
+        .init(before: "No problem, see you", screen: "Lee 1:30 PM\nRunning 10 minutes late, sorry!", expect: ["soon", "then", "in", "there", "when"]),
+    ]
+
+    /// Scores next-word suggestions with a local model: how often a shown suggestion starts the right way, how often
+    /// something is shown where it should be, and how often nothing is shown where nothing can be known.
+    @MainActor
+    static func runSuggestions(path: String) async -> (right: Double, quiet: Double) {
+        var shown = 0, right = 0, wanted = 0, quiet = 0, unknown = 0
+        for c in suggestions {
+            let ctx = Autocomplete.Context(screen: c.screen, app: c.screen.isEmpty ? "Mail" : "Slack", window: nil, field: nil, after: "")
+            // As in the app: no request at all where suggesting isn't worth it (lists, sentence starts).
+            let raw = Autocomplete.worthSuggesting(c.before) ? await Autocomplete.localSuggestion(before: c.before, context: ctx, length: .phrase, path: path) : ""
+            let s = raw.trimmingCharacters(in: .whitespaces).lowercased()
+            if c.expect.isEmpty {
+                unknown += 1
+                if s.isEmpty { quiet += 1 } else { print("  should be quiet  \(c.before)[\(raw)]") }
+                continue
+            }
+            wanted += 1
+            guard !s.isEmpty else { print("  nothing shown    \(c.before)"); continue }
+            shown += 1
+            if c.expect.contains(where: { s.hasPrefix($0.lowercased()) }) { right += 1 } else { print("  off target       \(c.before)[\(raw)]") }
+        }
+        let r = shown == 0 ? 0 : Double(right) / Double(shown), q = Double(quiet) / Double(max(unknown, 1))
+        print(String(format: "Suggestions shown: %d/%d, right: %d/%d (%.0f%%). Quiet where nothing can be known: %d/%d (%.0f%%)", shown, wanted, right, shown, r * 100, quiet, unknown, q * 100))
+        return (r, q)
+    }
 }

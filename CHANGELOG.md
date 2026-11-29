@@ -16,7 +16,12 @@ All notable changes to Inkwell are listed here. The format follows [Keep a Chang
 
 ### Added
 
-- `--evaltest MODEL_ID` scores the grammar engine on 90 sentences with known answers.
+- **Suggestions that know what you're replying to.** With "Use the conversation on screen" on (off by default), next-word suggestions read the text shown in the same window, such as the message above your reply.
+- **Choose your keys and length.** Pick what Tab and → accept (everything, one word or nothing), and the longest suggestion: 1, 2, 4, 7, 10 or 15 words. The gray text shows the key that accepts it.
+- **Spelling fix as a suggestion.** After a misspelled word and a space, the suggestion is its right spelling; Tab swaps it in.
+- **Instructions per app** in Settings → Apps & Websites (•••), used for rewrites and for suggestions with a cloud or Apple model.
+- **Pause suggestions only** for 15 minutes or 1 hour from the menu bar.
+- `--evaltest MODEL_ID` scores the grammar engine on 90 sentences with known answers, and next-word suggestions on 26 cases.
 
 ## [0.2.0] - 2026-11-23
 

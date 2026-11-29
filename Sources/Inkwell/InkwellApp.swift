@@ -44,8 +44,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 else if let m = ModelStore.shared.model(id), ModelStore.shared.installed.contains(id) { client = LocalClient(model: m, path: ModelStore.shared.path(m).path) }
                 guard let client else { print("No such installed model: \(id)"); exit(1) }
                 let r = await EvalSet.run(client)
+                var ok = r.fixed >= 0.85 && r.kept >= 0.95
+                if let local = client as? LocalClient {
+                    let sug = await EvalSet.runSuggestions(path: local.path)
+                    ok = ok && sug.right >= 0.8
+                }
                 LlamaEngine.shared.shutdown()
-                exit(r.fixed >= 0.85 && r.kept >= 0.95 ? 0 : 2)
+                exit(ok ? 0 : 2)
             }
             return
         }

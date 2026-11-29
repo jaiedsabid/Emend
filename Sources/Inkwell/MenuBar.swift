@@ -282,7 +282,24 @@ struct MenuContent: View {
             RowDivider()
             Row {
                 Text("Suggest next words").foregroundStyle(.secondary)
+                if settings.autocomplete, settings.suggestionsPaused, let until = settings.suggestionsPausedUntil {
+                    Text("paused until \(until.formatted(date: .omitted, time: .shortened))").font(.system(size: 11)).foregroundStyle(.orange)
+                }
             } trailing: {
+                if settings.autocomplete {
+                    Menu {
+                        if settings.suggestionsPaused {
+                            Button("Resume now") { settings.suggestionsPausedUntil = nil }
+                        } else {
+                            Button("Pause for 15 minutes") { settings.suggestionsPausedUntil = Date().addingTimeInterval(900) }
+                            Button("Pause for 1 hour") { settings.suggestionsPausedUntil = Date().addingTimeInterval(3600) }
+                        }
+                    } label: {
+                        Image(systemName: settings.suggestionsPaused ? "play.circle" : "pause.circle").foregroundStyle(.secondary)
+                    }
+                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+                    .accessibilityLabel(settings.suggestionsPaused ? "Resume suggestions" : "Pause suggestions")
+                }
                 Toggle("Suggest next words", isOn: $settings.autocomplete).toggleStyle(.switch).labelsHidden().controlSize(.mini)
             }
         }

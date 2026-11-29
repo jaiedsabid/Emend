@@ -240,13 +240,28 @@ struct WritingPane: View {
             Section {
                 Toggle(isOn: $settings.autocomplete) {
                     Text("Suggest what comes next")
-                    Text("Gray text after the cursor when you pause. Tab accepts it, → takes one word, Esc hides it.")
+                    Text("Gray text after the cursor when you pause. Esc hides it.")
                 }
                 if settings.autocomplete {
-                    Picker("Length", selection: $settings.completionLength) {
-                        ForEach(CompletionLength.allCases) { Text($0.label).tag($0) }
+                    Picker(selection: $settings.suggestionWords) {
+                        ForEach([1, 2, 4, 7, 10, 15], id: \.self) { Text($0 == 1 ? "1 word" : "\($0) words").tag($0) }
+                    } label: {
+                        Text("Longest suggestion")
                     }
-                    .pickerStyle(.segmented)
+                    Picker("Tab accepts", selection: $settings.tabAccepts) {
+                        ForEach(AcceptAmount.allCases) { Text($0.label).tag($0) }
+                    }
+                    Picker("→ accepts", selection: $settings.arrowAccepts) {
+                        ForEach(AcceptAmount.allCases) { Text($0.label).tag($0) }
+                    }
+                    Toggle(isOn: $settings.suggestSpelling) {
+                        Text("Fix the word I just misspelled")
+                        Text("After a misspelled word and a space, the suggestion is its right spelling.")
+                    }
+                    Toggle(isOn: $settings.suggestionContext) {
+                        Text("Use the conversation on screen")
+                        Text("Reads the text shown in the same window, like the message you're replying to, so suggestions fit it. It stays on your Mac with a local model; with a cloud AI it is sent with your text.")
+                    }
                 }
             } header: {
                 Text("Next-word suggestions")
@@ -473,7 +488,7 @@ struct AppsPane: View {
             guard let id = app.bundleIdentifier, id != Bundle.main.bundleIdentifier, seen.insert(id).inserted else { continue }
             out.append(AppEntry(id: id, name: app.localizedName ?? id, icon: app.icon))
         }
-        for id in Set(settings.appTones.keys).union(settings.disabledApps) where !seen.contains(id) {
+        for id in Set(settings.appTones.keys).union(settings.disabledApps).union(settings.appInstructions.keys) where !seen.contains(id) {
             guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { continue }
             seen.insert(id)
             out.append(AppEntry(id: id, name: FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: ""),
@@ -482,14 +497,24 @@ struct AppsPane: View {
         return out.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
+    @Loc private var expanded: String? = nil
+
     var body: some View {
         Form {
             Section {
                 ForEach(apps) { app in
+                  VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 10) {
                         if let icon = app.icon { Image(nsImage: icon).resizable().frame(width: 22, height: 22) }
                         Text(app.name)
+                        if !(settings.appInstructions[app.id] ?? "").isEmpty {
+                            Image(systemName: "text.bubble").font(.caption).foregroundStyle(.secondary).help("Has its own instructions")
+                        }
                         Spacer()
+                        Button { expanded = expanded == app.id ? nil : app.id } label: {
+                            Image(systemName: "ellipsis.circle").foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain).help("More for \(app.name)").accessibilityLabel("More for \(app.name)")
                         Picker("", selection: Binding(
                             get: { settings.appTones[app.id] },
                             set: { settings.appTones[app.id] = $0 })) {
@@ -504,6 +529,10 @@ struct AppsPane: View {
                             set: { if $0 { settings.disabledApps.remove(app.id) } else { settings.disabledApps.insert(app.id) } }))
                             .toggleStyle(.switch).labelsHidden().controlSize(.small)
                     }
+                    if expanded == app.id {
+                        AppExtras(appID: app.id, appName: app.name)
+                    }
+                  }
                 }
             } header: {
                 Text("Apps")
@@ -951,5 +980,24 @@ final class ShortcutRecording: ObservableObject {
         }
         error = nil
         binding.wrappedValue = s
+    }
+}
+
+/// The extra settings of one app, shown under its row.
+struct AppExtras: View {
+    var appID: String
+    var appName: String
+    @ObservedObject private var settings = AppSettings.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Instructions for \(appName)").font(.callout.weight(.medium))
+            TextField("For example: keep it short and casual, no sign-offs", text: Binding(
+                get: { settings.appInstructions[appID] ?? "" },
+                set: { settings.appInstructions[appID] = $0.isEmpty ? nil : String($0.prefix(300)) }), axis: .vertical)
+                .lineLimit(1...3).textFieldStyle(.roundedBorder)
+            Text("Used for rewrites, and for next-word suggestions with a cloud or Apple model.").font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(.leading, 32).padding(.bottom, 4)
     }
 }

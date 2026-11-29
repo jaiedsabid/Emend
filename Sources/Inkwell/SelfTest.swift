@@ -224,6 +224,19 @@ enum SelfTest {
                 check(c.isChecked(after) && !c.issues.contains { $0.kind == .grammar }, "memory: a fully fixed sentence stays quiet")
             }
         }
+        check(Autocomplete.cap(" hearing from you soon.", words: 2) == " hearing from" && Autocomplete.cap("ate on the plan", words: 1) == "ate"
+              && Autocomplete.cap(" questions.", words: 4) == " questions.", "suggestion: longest suggestion in words")
+        if let fix = Autocomplete.spellingFix("I will recieve ") {
+            check(fix.fix == "receive" && ("I will recieve " as NSString).substring(with: fix.range) == "recieve", "suggestion: offers the spelling of the word before the cursor")
+        } else { check(false, "suggestion: offers the spelling of the word before the cursor") }
+        check(Autocomplete.spellingFix("I will recieve") == nil && Autocomplete.spellingFix("I will receive ") == nil && Autocomplete.spellingFix("Hi Priya ") == nil, "suggestion: no spelling offer while typing, for right words or names")
+        do {
+            var ctx = Autocomplete.Context(app: "Slack", window: "launch", field: nil, after: "")
+            ctx.screen = "Priya 6:47 PM\nIs the release build ready for QA yet?"
+            ctx.instructions = "Keep it short."
+            let req = Autocomplete.request(before: "Not yet. I'll let you know", context: ctx, length: .phrase, tone: .natural, language: "English (US)")
+            check(req.contains("Is the release build ready") && req.contains("Keep it short.") && req.contains("⟦CURSOR⟧"), "suggestion: request carries screen context and app instructions")
+        }
         check(Autocomplete.firstWord(of: " quick brown") == " quick" && Autocomplete.firstWord(of: "s, then") == "s,", "suggestion: first word")
         check(Autocomplete.worthSuggesting("Hello, I am writing") && !Autocomplete.worthSuggesting("Hi") && !Autocomplete.worthSuggesting("Some text here\n"), "suggestion: when to suggest")
         check(!Autocomplete.worthSuggesting("That went well. ") && !Autocomplete.worthSuggesting("That went well. We"), "suggestion: not at a new sentence")

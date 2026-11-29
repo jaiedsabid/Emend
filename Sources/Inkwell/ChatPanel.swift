@@ -70,7 +70,10 @@ final class ChatModel: ObservableObject {
             return
         }
         let s = AppSettings.shared
-        let system = ChatPrompt.system(tone: s.tone(for: app?.bundleIdentifier), language: s.language.name, writeMode: isWriteMode)
+        var system = ChatPrompt.system(tone: s.tone(for: app?.bundleIdentifier), language: s.language.name, writeMode: isWriteMode)
+        if let extra = app?.bundleIdentifier.flatMap({ s.appInstructions[$0] }), !extra.isEmpty {
+            system += "\n\nThe user's standing instructions for this app (follow them unless the request says otherwise): \(extra)"
+        }
         let messages = ChatPrompt.messages(source: source, turns: turns)
         loading = true
         task = Task { [weak self] in

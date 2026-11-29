@@ -205,6 +205,34 @@ enum AX {
     // MARK: Writing
 
     @discardableResult
+    /// Text shown in the same window as `el`, in reading order and without `el`'s own text: the conversation or email
+    /// being answered. Only read when the user turned on screen context. Capped in size and in elements visited, so a
+    /// huge page can't stall typing.
+    static func screenContext(around el: AXUIElement, maxChars: Int = 1500) -> String {
+        guard let window = element(el, kAXWindowAttribute as String) else { return "" }
+        var out: [String] = []
+        var visited = 0
+        var seen = Set<String>()
+        func walk(_ e: AXUIElement, depth: Int) {
+            guard visited < 500, depth < 40 else { return }
+            visited += 1
+            if CFEqual(e, el) { return }
+            let r = role(e)
+            if r == kAXStaticTextRole as String || r == "AXHeading" {
+                let t = (string(e, kAXValueAttribute as String) ?? string(e, kAXTitleAttribute as String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                if t.count >= 2, seen.insert(t).inserted { out.append(t) }
+                return
+            }
+            // Buttons, menus, toolbars and other fields are chrome or private, not conversation.
+            if [kAXButtonRole, kAXMenuBarRole, kAXMenuRole, kAXToolbarRole, kAXTextFieldRole, kAXTextAreaRole, kAXPopUpButtonRole, kAXTabGroupRole, kAXImageRole, "AXSecureTextField"]
+                .contains(where: { ($0 as String) == r }) { return }
+            for c in (raw(e, kAXChildrenAttribute as String) as? [AXUIElement]) ?? [] { walk(c, depth: depth + 1) }
+        }
+        walk(window, depth: 0)
+        // The newest text is at the end, next to the field.
+        return String(out.joined(separator: "\n").suffix(maxChars))
+    }
+
     static func setSelectedRange(_ el: AXUIElement, _ range: NSRange) -> Bool {
         var cf = CFRange(location: range.location, length: range.length)
         guard let v = AXValueCreate(.cfRange, &cf) else { return false }
