@@ -353,6 +353,8 @@ final class Coordinator: ObservableObject {
 
     private func mouseMoved(_ p: CGPoint) {
         if card.contains(p) { card.cancelHide(); return }
+        // The pointer is on the synonym card: an underline that happens to lie under it isn't being hovered.
+        if SynonymController.shared.contains(p) { hoverCandidate = nil; hoverWork?.cancel(); return }
         if let seg = overlay.hit(p) {
             overlay.hoveredID = seg.issueID
             if card.currentID == seg.issueID { card.cancelHide(); return }
@@ -365,7 +367,7 @@ final class Coordinator: ObservableObject {
             return
         }
         if overlay.badgeHit(p), let b = overlay.badge {
-            if !card.isVisible { prepareCard(); card.show(checker.issues, anchor: b.rect) }
+            if !card.isVisible { prepareCard(); SynonymController.shared.hide(byUser: true); card.show(checker.issues, anchor: b.rect) }
             card.cancelHide()
             return
         }
@@ -375,12 +377,21 @@ final class Coordinator: ObservableObject {
         card.scheduleHide()
     }
 
+    /// Closes the fix card, for when another card takes its place.
+    func hideSuggestionCard() {
+        hoverCandidate = nil
+        hoverWork?.cancel()
+        card.hide()
+    }
+
     private func showCard(for id: String) {
         let issues = checker.issues
         guard let idx = issues.firstIndex(where: { $0.id == id }) else { return }
         let anchor = overlay.segments.filter { $0.issueID == id }.map(\.rect).reduce(CGRect.null) { $0.union($1) }
         guard !anchor.isNull else { return }
         prepareCard()
+        // One card at a time: hovering a mistake closes the synonyms (until another word is selected).
+        SynonymController.shared.hide(byUser: true)
         // The card shows the whole sentence with all of its fixes; the hovered one is selected.
         let group = checker.sentenceFixes(for: issues[idx])
         card.model.sentence = group.sentence

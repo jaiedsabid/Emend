@@ -126,19 +126,20 @@ struct SynonymCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Synonyms").font(.system(size: 13, weight: .semibold))
-                Text(model.word).font(.system(size: 12)).foregroundStyle(.secondary)
+                Text("Synonyms").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.cardText)
+                Text(model.word).font(.system(size: 12)).foregroundStyle(Theme.cardTextSoft)
                 Spacer()
                 if model.loading { ProgressView().controlSize(.small) }
             }
             if model.empty {
-                Text("No synonyms for this word.").font(.callout).foregroundStyle(.secondary)
+                Text("No synonyms for this word.").font(.callout).foregroundStyle(Theme.cardTextSoft)
             }
             ForEach(Array(model.senses.enumerated()), id: \.element.id) { i, sense in
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        if model.senses.count > 1 { Text("\(i + 1).").font(.system(size: 12)).foregroundStyle(.tertiary).frame(width: 14, alignment: .leading) }
-                        Text(sense.meaning).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        // Small text: dimmed primary keeps these above 4.5:1 in both light and dark.
+                        if model.senses.count > 1 { Text("\(i + 1).").font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.cardTextFaint).frame(width: 14, alignment: .leading) }
+                        Text(sense.meaning).font(.system(size: 12.5)).foregroundStyle(Theme.cardTextSoft).fixedSize(horizontal: false, vertical: true)
                     }
                     FlowChips(items: sense.synonyms, pick: pick).padding(.leading, model.senses.count > 1 ? 20 : 0)
                 }
@@ -146,8 +147,7 @@ struct SynonymCardView: View {
         }
         .padding(14)
         .frame(width: 320, alignment: .leading)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.08)))
+        .cardSurface()
     }
 }
 
@@ -166,6 +166,9 @@ final class SynonymController {
     private var dismissed: NSRange?
 
     var isVisible: Bool { panel.isVisible }
+
+    /// True while the pointer is on the synonym card (with a little margin), so what lies under it isn't hovered.
+    func contains(_ p: CGPoint) -> Bool { panel.isVisible && panel.frame.insetBy(dx: -6, dy: -6).contains(p) }
 
     private init() {
         panel.host(SynonymCardView(model: model) { [weak self] choice in self?.replace(with: choice) })
@@ -228,6 +231,8 @@ final class SynonymController {
                 self.refit()
             }
         }
+        // One card at a time: the newest wins.
+        Coordinator.shared.hideSuggestionCard()
         // Under the selected word; apps that don't say where it is get the card at the pointer.
         let anchor = AX.bounds(el, range)?.flippedToCocoa ?? CGRect(origin: NSEvent.mouseLocation, size: CGSize(width: 1, height: 18))
         panel.fit(keepTop: false)

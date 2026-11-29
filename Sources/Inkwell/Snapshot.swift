@@ -25,6 +25,7 @@ enum Snapshot {
         card.sentence = Sentence(range: NSRange(location: 0, length: 62), text: "I has a few notes on the draft, and I recieve the new numbers.")
         card.explanations[card.issues[1].id] = "The spelling is “receive”: i before e, except after c."
         render(SuggestionCardView(model: card, actions: .init(accept: { _ in }, dismiss: { _ in })), "card-word", url)
+        render(SuggestionCardView(model: card, actions: .init(accept: { _ in }, dismiss: { _ in })).environment(\.colorScheme, .light), "card-word-light", url)
         let one = CardModel()
         one.issues = [card.issues[0]]
         one.sentence = card.sentence
@@ -42,6 +43,7 @@ enum Snapshot {
                       SynonymSense(meaning: "Feeling pleasure or delight", synonyms: ["glad", "delighted", "cheerful", "joyful", "elated"]),
                       SynonymSense(meaning: "Lucky or well timed", synonyms: ["fortunate", "lucky", "timely"])]
         render(SynonymCardView(model: syn, pick: { _ in }), "synonyms", url)
+        render(SynonymCardView(model: syn, pick: { _ in }).environment(\.colorScheme, .light), "synonyms-light", url)
         let alt = ChatModel()
         alt.source = "very happy"
         alt.turns = [ChatModel.Turn(prompt: "Alternatives", isAlternatives: true, result: "delighted\nthrilled\noverjoyed\nreally pleased\nglad\nover the moon")]

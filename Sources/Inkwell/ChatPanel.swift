@@ -530,17 +530,54 @@ struct FlowChips: View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(Array(stride(from: 0, to: items.count, by: 3)), id: \.self) { i in
                 HStack(spacing: 6) {
-                    ForEach(items[i..<min(i + 3, items.count)], id: \.self) { item in
-                        Button { pick(item) } label: {
-                            Text(item).font(.callout).lineLimit(1)
-                                .padding(.horizontal, 10).padding(.vertical, 5)
-                                .background(Theme.accent.opacity(0.14), in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                    }
+                    ForEach(items[i..<min(i + 3, items.count)], id: \.self) { item in Chip(text: item) { pick(item) } }
                 }
             }
             if items.isEmpty { Text("No alternatives found.").foregroundStyle(.secondary) }
         }
+    }
+}
+
+/// One clickable word. It lights up and shows the pointing hand on hover, so it reads as a button.
+struct Chip: View {
+    var text: String
+    var action: () -> Void
+    @Loc private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            Text(text).font(.callout.weight(.medium)).foregroundStyle(Theme.cardText).lineLimit(1)
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .background(Theme.accent.opacity(hover ? 0.45 : 0.26), in: Capsule())
+                .overlay(Capsule().strokeBorder(Theme.accent.opacity(hover ? 0.55 : 0)))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .onHover { inside in
+            hover = inside
+            HandCursor.set(inside)
+        }
+        .onDisappear { if hover { HandCursor.set(false) } }
+    }
+}
+
+// Inkwell's cards float over other apps, and macOS only lets the app in front change the pointer. This connection
+// property (the one screenshot tools and overlays use) lets a background app's windows set it too.
+@_silgen_name("_CGSDefaultConnection") private func _CGSDefaultConnection() -> Int32
+@_silgen_name("CGSSetConnectionProperty") @discardableResult
+private func CGSSetConnectionProperty(_ cid: Int32, _ target: Int32, _ key: CFString, _ value: CFTypeRef) -> Int32
+
+/// The pointing-hand cursor for clickable things on Inkwell's cards.
+@MainActor
+enum HandCursor {
+    private static var allowed = false
+
+    static func set(_ on: Bool) {
+        if !allowed {
+            allowed = true
+            let cid = _CGSDefaultConnection()
+            CGSSetConnectionProperty(cid, cid, "SetsCursorInBackground" as CFString, kCFBooleanTrue)
+        }
+        (on ? NSCursor.pointingHand : NSCursor.arrow).set()
     }
 }

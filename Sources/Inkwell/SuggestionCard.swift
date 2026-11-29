@@ -106,12 +106,12 @@ struct SuggestionCardView: View {
                         .background(Color(nsColor: issue.kind.color).opacity(0.13), in: Capsule())
                     Spacer()
                     if model.issues.count > 1 {
-                        Button { model.index = (model.index - 1 + model.issues.count) % model.issues.count } label: { Image(systemName: "chevron.left") }
-                            .buttonStyle(.plain).foregroundStyle(.secondary)
+                        Button { model.index = (model.index - 1 + model.issues.count) % model.issues.count } label: { Image(systemName: "chevron.left").font(.system(size: 12, weight: .semibold)).frame(width: 18, height: 18).contentShape(Rectangle()) }
+                            .buttonStyle(.plain).foregroundStyle(Theme.cardTextSoft)
                             .accessibilityLabel("Previous suggestion")
-                        Text("\(model.index + 1) of \(model.issues.count)").font(.caption).monospacedDigit().foregroundStyle(.secondary)
-                        Button { model.index = (model.index + 1) % model.issues.count } label: { Image(systemName: "chevron.right") }
-                            .buttonStyle(.plain).foregroundStyle(.secondary)
+                        Text("\(model.index + 1) of \(model.issues.count)").font(.system(size: 11.5, weight: .medium)).monospacedDigit().foregroundStyle(Theme.cardTextSoft)
+                        Button { model.index = (model.index + 1) % model.issues.count } label: { Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).frame(width: 18, height: 18).contentShape(Rectangle()) }
+                            .buttonStyle(.plain).foregroundStyle(Theme.cardTextSoft)
                             .accessibilityLabel("Next suggestion")
                     }
                 }
@@ -127,13 +127,13 @@ struct SuggestionCardView: View {
                 if settings.showExplanations {
                     if let why = issue.explanation.isEmpty ? model.explanations[issue.id] : issue.explanation {
                         Text(why)
-                            .font(.callout).foregroundStyle(.secondary)
+                            .font(.callout).foregroundStyle(Theme.cardTextSoft)
                             .fixedSize(horizontal: false, vertical: true)
                     } else if model.explaining == issue.id {
-                        HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Explaining…").font(.callout).foregroundStyle(.secondary) }
+                        HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Explaining…").font(.callout).foregroundStyle(Theme.cardTextSoft) }
                     } else if AI.isConfigured {
                         Button { actions.explain(issue) } label: { Label("Explain", systemImage: "lightbulb").font(.system(size: 12, weight: .medium)) }
-                            .buttonStyle(.plain).foregroundStyle(Theme.accent)
+                            .buttonStyle(.plain).foregroundStyle(Theme.link)
                             .help("Why is this better?")
                     }
                 }
@@ -173,7 +173,7 @@ struct SuggestionCardView: View {
                         if let app = model.appName { Button("Turn off in \(app)") { actions.disableApp() } }
                         if let host = model.host { Button("Turn off on \(host)") { actions.disableSite() } }
                     } label: {
-                        Image(systemName: "ellipsis").font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
+                        Image(systemName: "ellipsis").font(.system(size: 14, weight: .bold)).foregroundStyle(Theme.cardTextSoft)
                             .frame(width: 22, height: 22).contentShape(Rectangle())
                     }
                     .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
@@ -183,8 +183,7 @@ struct SuggestionCardView: View {
         }
         .padding(14)
         .frame(width: (model.current?.kind.isSentenceLevel ?? false) || model.issues.count > 1 ? 420 : 330, alignment: .leading)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.08)))
+        .cardSurface()
     }
 }
 
@@ -195,8 +194,7 @@ struct KeyHint: View {
     var body: some View {
         Text(key).font(.system(size: 9.5, weight: .semibold, design: .rounded))
             .padding(.horizontal, 4).padding(.vertical, 1)
-            .background(.primary.opacity(0.14), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-            .opacity(0.85)
+            .background(.primary.opacity(0.2), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
             .accessibilityHidden(true)
     }
 }
@@ -317,7 +315,10 @@ final class Toast {
             }
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
+        .foregroundStyle(Theme.cardText)
+        .background(Color(nsColor: .windowBackgroundColor).opacity(0.93), in: Capsule())
         .background(.regularMaterial, in: Capsule())
+        .overlay(Capsule().strokeBorder(Color(nsColor: .labelColor).opacity(0.14)))
         panel.host(view)
         if let anchor { panel.place(near: anchor) } else if let s = NSScreen.main {
             panel.setFrameOrigin(CGPoint(x: s.visibleFrame.midX - panel.frame.width / 2, y: s.visibleFrame.minY + 80))
@@ -342,7 +343,7 @@ enum SuggestionText {
             .sorted { $0.range.location < $1.range.location }
         guard fixes.contains(where: { $0.id == issue.id }) else { return make(issue) }
         var out = AttributedString()
-        func plain(_ t: String) { var a = AttributedString(t); a.foregroundColor = .primary.opacity(0.75); out += a }
+        func plain(_ t: String) { var a = AttributedString(t); a.foregroundColor = Theme.cardText.opacity(0.85); out += a }
         var at = 0
         for f in fixes {
             let loc = f.range.location - sentence.range.location
@@ -358,7 +359,7 @@ enum SuggestionText {
             }
             func added(_ t: String) {
                 var a = AttributedString(t)
-                a.foregroundColor = selected ? Theme.accent : Theme.accent.opacity(0.85)
+                a.foregroundColor = selected ? Theme.link : Theme.link.opacity(0.9)
                 a.font = .system(size: 13.5, weight: selected ? .bold : .semibold)
                 a.backgroundColor = Theme.accent.opacity(selected ? 0.22 : 0.10)
                 out += a
@@ -379,14 +380,14 @@ enum SuggestionText {
             var a = AttributedString(s)
             switch style {
             case .context:
-                a.foregroundColor = .secondary
+                a.foregroundColor = Theme.cardTextSoft
             case .kept:
                 a.foregroundColor = .primary
             case .removed:
                 a.foregroundColor = Color(nsColor: Theme.red).opacity(0.85)
                 a.strikethroughStyle = .single
             case .added:
-                a.foregroundColor = Theme.accent
+                a.foregroundColor = Theme.link
                 a.font = .system(size: 13.5, weight: .semibold)
                 a.backgroundColor = Theme.accent.opacity(0.16)
             case .plain:

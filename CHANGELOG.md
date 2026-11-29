@@ -4,9 +4,14 @@ All notable changes to Inkwell are listed here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Fixed
+
+- The fix card and the synonym card are readable over any app: a nearly solid background, stronger page arrows, "1 of 2", ••• menu, buttons and key hints, and a lighter blue for text on the dark card.
+- Only one card shows at a time: hovering a mistake closes the synonyms, and selecting a word closes the fix card.
+
 ### Added
 
-- **Synonyms for a selected word.** Select one word (double-click it, for example) and a card shows other words grouped by meaning, with the meaning used in your sentence first. Click one to swap it in. Typing or Esc closes the card; a switch in Settings → Writing turns it off.
+- **Synonyms for a selected word.** Select one word (double-click it, for example) and a card shows other words grouped by meaning, with the meaning used in your sentence first. Click one to swap it in; synonyms show the pointing-hand cursor and light up on hover. Typing or Esc closes the card; a switch in Settings → Writing turns it off.
 
 ## [0.3.0] - 2026-11-29
 
