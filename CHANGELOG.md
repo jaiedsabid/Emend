@@ -4,6 +4,10 @@ All notable changes to Inkwell are listed here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- **Synonyms for a selected word.** Select one word (double-click it, for example) and a card shows other words grouped by meaning, with the meaning used in your sentence first. Click one to swap it in. Typing or Esc closes the card; a switch in Settings → Writing turns it off.
+
 ## [0.3.0] - 2026-11-29
 
 ### Changed

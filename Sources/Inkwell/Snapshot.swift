@@ -36,6 +36,12 @@ enum Snapshot {
                               replacement: "We can start the project next week.", explanation: "Shorter, same meaning.")]
         render(SuggestionCardView(model: light, actions: .init(accept: { _ in }, dismiss: { _ in })), "card-sentence-light", url)
         render(ChatView(model: chat, accept: {}, close: {}), "chat", url)
+        let syn = SynonymModel()
+        syn.word = "happy"
+        syn.senses = [SynonymSense(meaning: "Feeling that one's needs or wishes have been met", synonyms: ["content", "pleased", "satisfied", "comfortable"]),
+                      SynonymSense(meaning: "Feeling pleasure or delight", synonyms: ["glad", "delighted", "cheerful", "joyful", "elated"]),
+                      SynonymSense(meaning: "Lucky or well timed", synonyms: ["fortunate", "lucky", "timely"])]
+        render(SynonymCardView(model: syn, pick: { _ in }), "synonyms", url)
         let alt = ChatModel()
         alt.source = "very happy"
         alt.turns = [ChatModel.Turn(prompt: "Alternatives", isAlternatives: true, result: "delighted\nthrilled\noverjoyed\nreally pleased\nglad\nover the moon")]

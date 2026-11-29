@@ -119,7 +119,10 @@ final class Coordinator: ObservableObject {
         if let g = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged], handler: handler) { monitors.append(g) }
         if let l = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved], handler: { handler($0); return $0 }) { monitors.append(l) }
         if let k = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown], handler: { [weak self] _ in
-            MainActor.assumeIsolated { if self?.card.menuOpen == false { self?.card.hide() } }
+            MainActor.assumeIsolated {
+                if self?.card.menuOpen == false { self?.card.hide() }
+                SynonymController.shared.hide(byUser: true)     // typing or Esc closes the synonyms
+            }
         }) { monitors.append(k) }
     }
 
@@ -198,6 +201,7 @@ final class Coordinator: ObservableObject {
         }
         if settings.noSuggestionApps.contains(front.bundleIdentifier ?? "") { Autocomplete.shared.dismiss(reset: true) }
         else { Autocomplete.shared.update(element: el, value: value, selection: AX.selectedRange(el)) }
+        SynonymController.shared.update(element: el, value: value, selection: AX.selectedRange(el))
         FieldButtonController.shared.update(field: AX.frame(el)?.flippedToCocoa, bundleID: front.bundleIdentifier)
         // Positions move when the field scrolls or the window moves, so re-measure regularly.
         if checker.issues.count <= 30 || tickCount % 4 == 0 { layout() }
@@ -214,6 +218,7 @@ final class Coordinator: ObservableObject {
 
     private func stopChecking() {
         FieldButtonController.shared.hide()
+        SynonymController.shared.hide()
         // Leaving a field: what was written there can teach the writing memory (only if the user turned it on).
         if let written = lastValue { WritingMemory.shared.learn(written, bundleID: frontApp?.bundleIdentifier, host: host) }
         Autocomplete.shared.dismiss(reset: true)

@@ -292,6 +292,10 @@ struct WritingPane: View {
                         ForEach(WritingLanguage.all) { Text($0.name).tag($0.code) }
                     }
                 }
+                Toggle(isOn: $settings.synonyms) {
+                    Text("Show synonyms for a selected word")
+                    Text("Select one word, by double-clicking it for example, and a card offers other words by meaning. Click one to swap it in.")
+                }
                 Toggle(isOn: $settings.fluency) {
                     Text("Suggest clearer sentences")
                     Text("Blue lines offer a clearer or shorter version of a whole sentence. Off, Inkwell marks mistakes only.")

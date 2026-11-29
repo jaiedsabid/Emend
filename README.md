@@ -60,6 +60,7 @@ Select text in any app and press **⌥ Space** (you can change the shortcut). As
 
 - One-click actions: **Fix grammar**, **Shorter**, **Longer**, **Simpler**, **Friendlier**, **Professional**, **Confident**.
 - **Translate** into any of 41 languages, or **Draft a reply** to a message you selected.
+- **Synonyms on selection:** select a single word in any app and a card offers other words grouped by meaning. Click one to swap it in.
 - **Alternatives** for a selected word or short phrase: pick another way to say it.
 
 <p align="center">

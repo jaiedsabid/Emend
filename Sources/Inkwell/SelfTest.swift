@@ -344,6 +344,20 @@ enum SelfTest {
             check(TextTools.spelling("Dobrý deň, ako sa máte?", language: "", ignored: []).isEmpty
                   && WritingLanguage.all.first { $0.code == "zh-Hans" }?.isSpaceless == true && WritingLanguage.all.first { $0.code == "de" }?.isSpaceless == false, "languages: no dictionary means no spelling flags")
         }
+        do {
+            let v = "I am very happy today, well-known or not."
+            func sel(_ w: String) -> NSRange { (v as NSString).range(of: w) }
+            check(Synonyms.singleWord(in: v, selection: sel("happy")) == "happy" && Synonyms.singleWord(in: v, selection: sel("well-known")) == "well-known"
+                  && Synonyms.singleWord(in: v, selection: sel("very happy")) == nil && Synonyms.singleWord(in: v, selection: sel("app")) == nil
+                  && Synonyms.singleWord(in: v, selection: sel("am")) == nil && Synonyms.singleWord(in: v, selection: sel("today,")) == nil, "synonyms: only one whole word is looked up")
+            let reply = #"{"senses":[{"meaning":"Feeling pleasure","synonyms":["glad","Happy","pleased","glad","delighted."]},{"meaning":"Lucky","synonyms":["fortunate"]},{"meaning":"Empty","synonyms":[]}]}"#
+            let senses = Synonyms.parse(reply, word: "Happy") ?? []
+            check(senses.count == 2 && senses[0].synonyms == ["Glad", "Pleased", "Delighted"] && senses[1].synonyms == ["Fortunate"], "synonyms: reply cleaned, the word itself and repeats dropped, capital kept")
+            check(Synonyms.parse(#"{"senses":[]}"#, word: "the")?.isEmpty == true && Synonyms.parse("nonsense", word: "x") == nil, "synonyms: none is a valid answer")
+            let more = Synonyms.parse(#"{"senses":[{"meaning":"Lucky","synonyms":["fortunate","glad","lucky"]}]}"#, word: "happy", alreadyGiven: ["glad", "pleased"]) ?? []
+            check(more.first?.synonyms == ["fortunate", "lucky"], "synonyms: later meanings don't repeat words already shown")
+            check(Synonyms.system(languageName: "English (US)").contains("ONE group") && Synonyms.system(languageName: "English (US)", after: "Feeling pleasure").contains("TWO other"), "synonyms: two-step prompt")
+        }
         check(Autocomplete.firstWord(of: " quick brown") == " quick" && Autocomplete.firstWord(of: "s, then") == "s,", "suggestion: first word")
         check(Autocomplete.worthSuggesting("Hello, I am writing") && !Autocomplete.worthSuggesting("Hi") && !Autocomplete.worthSuggesting("Some text here\n"), "suggestion: when to suggest")
         check(!Autocomplete.worthSuggesting("That went well. ") && !Autocomplete.worthSuggesting("That went well. We"), "suggestion: not at a new sentence")

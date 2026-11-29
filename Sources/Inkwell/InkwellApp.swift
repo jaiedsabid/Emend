@@ -59,6 +59,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return
         }
+        if let i = CommandLine.arguments.firstIndex(of: "--synonyms"), i + 2 < CommandLine.arguments.count {
+            // --synonyms WORD "SENTENCE": prints what the configured AI offers for a word, to tune the prompt.
+            let word = CommandLine.arguments[i + 1], sentence = CommandLine.arguments[i + 2]
+            Task {
+                // The engine from Settings when run from the app; a downloaded local model otherwise (a bare binary has no settings).
+                guard let client = (try? AI.client()) ?? AI.localClient(preferring: "gemma4-e2b") else { print("No AI set up"); exit(1) }
+                let start = Date()
+                var steps = 0
+                await Synonyms.lookup(word: word, sentence: sentence, languageName: "English (US)", client: client) { senses in
+                    steps += 1
+                    print(String(format: "after step %d (%.1fs): %d meanings, %d synonyms", steps, Date().timeIntervalSince(start), senses.count, senses.reduce(0) { $0 + $1.synonyms.count }))
+                    if steps == 2 || senses.isEmpty { for (n, s) in senses.enumerated() { print("  \(n + 1). \(s.meaning): \(s.synonyms.joined(separator: ", "))") } }
+                    return true
+                }
+                LlamaEngine.shutdownAll()
+                exit(0)
+            }
+            return
+        }
         if CommandLine.arguments.contains("--aitest") { Task { exit(await SelfTest.aiTest() ? 0 : 1) }; return }
         if let i = CommandLine.arguments.firstIndex(of: "--snapshot"), i + 1 < CommandLine.arguments.count {
             Snapshot.run(to: CommandLine.arguments[i + 1]); exit(0)

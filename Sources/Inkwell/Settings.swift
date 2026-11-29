@@ -304,6 +304,8 @@ final class AppSettings: ObservableObject {
     /// Shows a small Inkwell button in the corner of the field being typed in.
     @Published var fieldButton: Bool { didSet { save("fieldButton", fieldButton) } }
     @Published var noFieldButtonApps: Set<String> { didSet { save("noFieldButtonApps", noFieldButtonApps) } }
+    /// Shows synonyms when one word is selected.
+    @Published var synonyms: Bool { didSet { save("synonyms", synonyms) } }
     var suggestionsPaused: Bool { suggestionsPausedUntil.map { $0 > Date() } ?? false }
 
     // Apps & privacy
@@ -382,6 +384,7 @@ final class AppSettings: ObservableObject {
         hiddenActions = load("hiddenActions", [])
         fieldButton = load("fieldButton", false)
         noFieldButtonApps = load("noFieldButtonApps", [])
+        synonyms = load("synonyms", true)
         keepHistory = load("keepHistory", false)
         historyDays = load("historyDays", 30)
         writingMemory = load("writingMemory", false)
