@@ -155,6 +155,7 @@ final class Coordinator: ObservableObject {
 
         let appName = front.localizedName ?? "this app"
         if element == nil || !CFEqual(element!, el) {
+            if let written = lastValue { WritingMemory.shared.learn(written, bundleID: frontApp?.bundleIdentifier) }
             element = el
             lastValue = nil
             let h = AX.pageURL(el)?.host
@@ -207,6 +208,8 @@ final class Coordinator: ObservableObject {
     }
 
     private func stopChecking() {
+        // Leaving a field: what was written there can teach the writing memory (only if the user turned it on).
+        if let written = lastValue { WritingMemory.shared.learn(written, bundleID: frontApp?.bundleIdentifier) }
         Autocomplete.shared.dismiss(reset: true)
         if lastValue != nil { lastValue = nil; checker.reset() }
         overlay.clear()

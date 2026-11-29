@@ -398,8 +398,9 @@ enum CorrectPrompt {
         "additionalProperties": false,
     ]
 
-    static func system(languageName: String, dictionary: [String] = []) -> String {
-        """
+    static func system(languageName: String, dictionary: [String] = [], preferences: String = "") -> String {
+        let prefs = preferences.trimmingCharacters(in: .whitespacesAndNewlines)
+        return """
         You are a careful proofreader. You get numbered sentences written in \(languageName). Return each sentence \
         with only its real mistakes fixed: spelling, grammar, punctuation and capitalization.
 
@@ -408,7 +409,7 @@ enum CorrectPrompt {
         - Most sentences have no mistakes. Return a correct sentence exactly as it was given, character for character.
         - Never swap a correct word for a synonym. Never rephrase, shorten, lengthen or "improve" a sentence.
         - Keep names, numbers, links, code, emoji and slang as they are.\(dictionary.isEmpty ? "" : "\n- These words are correct, never change them: " + dictionary.prefix(200).joined(separator: ", ") + ".")
-        - Don't add a full stop at the end of a sentence that has none: the writer may still be typing.
+        - Don't add a full stop at the end of a sentence that has none: the writer may still be typing.\(prefs.isEmpty ? "" : "\n- The writer's standing preferences (follow the ones about spelling, grammar or punctuation; ignore the rest): " + String(prefs.prefix(300)))
         - Return every sentence, with the same id, as JSON.
 
         Example
@@ -854,7 +855,7 @@ final class Checker: ObservableObject {
 
     private func key(_ sentence: String) -> String {
         let o = options
-        return "\(o.languageName)|\(o.tone.id)|\(o.tone.guidance.hashValue)|\(o.strictness.rawValue)|\(o.toneCheck)|\(sentence)"
+        return "\(AppSettings.shared.customInstructions.hashValue)|\(o.languageName)|\(o.tone.id)|\(o.tone.guidance.hashValue)|\(o.strictness.rawValue)|\(o.toneCheck)|\(sentence)"
     }
 
     func recompute() {
@@ -990,7 +991,7 @@ final class Checker: ObservableObject {
         inFlight.formUnion(flightKeys)
         requesting = true
         status = .checking
-        let system = style ? CheckPrompt.system(options) : CorrectPrompt.system(languageName: language.name, dictionary: s.dictionary)
+        let system = style ? CheckPrompt.system(options) : CorrectPrompt.system(languageName: language.name, dictionary: s.dictionary, preferences: s.customInstructions)
         let user = CheckPrompt.user(byID.sorted { $0.key < $1.key }.map { ($0.key, $0.value) })
         let schema = style ? CheckPrompt.schema : CorrectPrompt.schema
 

@@ -153,6 +153,13 @@ struct Shortcut: Codable, Equatable {
     ]
 }
 
+/// A short code and the text it stands for.
+struct Snippet: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var code: String
+    var text: String
+}
+
 /// What one key press takes from a next-word suggestion.
 enum AcceptAmount: String, CaseIterable, Codable, Identifiable {
     case all, word, nothing
@@ -225,6 +232,30 @@ final class AppSettings: ObservableObject {
     @Published var noSuggestionApps: Set<String> { didSet { save("noSuggestionApps", noSuggestionApps) } }
     /// Opens the editor window, for text Inkwell can't change in place.
     @Published var editorHotkey: Shortcut { didSet { save("editorHotkey", editorHotkey) } }
+    /// Keeps the fixes you accept (with the words before and after), encrypted on this Mac, for history and practice.
+    @Published var keepHistory: Bool { didSet { save("keepHistory", keepHistory) } }
+    /// Days a history entry is kept: 7, 30, or 0 for no limit.
+    @Published var historyDays: Int { didSet { save("historyDays", historyDays) } }
+    /// Remembers sentences you write (encrypted on this Mac) so suggestions sound like you.
+    @Published var writingMemory: Bool {
+        didSet {
+            save("writingMemory", writingMemory)
+            // Turning it off forgets what was learned.
+            if !writingMemory { WritingMemory.shared.clear() }
+        }
+    }
+    @Published var memoryExcludedApps: Set<String> { didSet { save("memoryExcludedApps", memoryExcludedApps) } }
+    /// Standing instructions for every app: "Use British spelling."
+    @Published var customInstructions: String { didSet { save("customInstructions", customInstructions) } }
+    /// Lets suggestions see what's on the clipboard.
+    @Published var clipboardContext: Bool { didSet { save("clipboardContext", clipboardContext) } }
+    /// Completes file and folder names after "~/" or "/".
+    @Published var suggestPaths: Bool { didSet { save("suggestPaths", suggestPaths) } }
+    /// Short codes that expand into saved text (";sig" → your signature).
+    @Published var snippets: [Snippet] { didSet { save("snippets", snippets) } }
+    /// Local models for one task each; empty means "the same as checking".
+    @Published var suggestionModelID: String { didSet { save("suggestionModelID", suggestionModelID) } }
+    @Published var rewriteModelID: String { didSet { save("rewriteModelID", rewriteModelID) } }
     var suggestionsPaused: Bool { suggestionsPausedUntil.map { $0 > Date() } ?? false }
 
     // Apps & privacy
@@ -294,6 +325,16 @@ final class AppSettings: ObservableObject {
         suggestSpelling = load("suggestSpelling", true)
         suggestionsPausedUntil = load("suggestionsPausedUntil", nil as Date?)
         appInstructions = load("appInstructions", [:])
+        keepHistory = load("keepHistory", false)
+        historyDays = load("historyDays", 30)
+        writingMemory = load("writingMemory", false)
+        memoryExcludedApps = load("memoryExcludedApps", [])
+        customInstructions = load("customInstructions", "")
+        clipboardContext = load("clipboardContext", false)
+        suggestPaths = load("suggestPaths", false)
+        snippets = load("snippets", [])
+        suggestionModelID = load("suggestionModelID", "")
+        rewriteModelID = load("rewriteModelID", "")
         noGrammarApps = load("noGrammarApps", [])
         noSuggestionApps = load("noSuggestionApps", [])
         editorHotkey = load("editorHotkey", Shortcut(keyCode: UInt32(kVK_Space), modifiers: UInt32(controlKey | optionKey), key: "Space"))

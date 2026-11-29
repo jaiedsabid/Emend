@@ -224,6 +224,14 @@ struct WritingPane: View {
             } header: {
                 Text("Your tones")
             }
+            Section {
+                TextField("For example: use British spelling; never use exclamation marks", text: $settings.customInstructions, axis: .vertical)
+                    .lineLimit(2...4).labelsHidden()
+            } header: {
+                Text("Your instructions")
+            } footer: {
+                Text("Standing instructions for every app, used by checks, rewrites and suggestions. Each app can add its own in Apps & Websites.")
+            }
             Section("Suggestions") {
                 Picker("How strict", selection: $settings.strictness) {
                     ForEach(Strictness.allCases) { Text($0.label).tag($0) }
@@ -267,6 +275,21 @@ struct WritingPane: View {
                     Toggle(isOn: $settings.suggestionContext) {
                         Text("Use the conversation on screen")
                         Text("Reads the text shown in the same window, like the message you're replying to, so suggestions fit it. It stays on your Mac with a local model; with a cloud AI it is sent with your text.")
+                    }
+                    Toggle(isOn: $settings.clipboardContext) {
+                        Text("Use what's on the clipboard")
+                        Text("Lets suggestions see the text you last copied. The same privacy applies as above.")
+                    }
+                    Toggle(isOn: $settings.writingMemory) {
+                        Text("Learn how I write")
+                        Text("Remembers sentences you finish (not passwords, numbers, links or email addresses), encrypted on this Mac, so suggestions sound like you.\(settings.writingMemory ? " \(WritingMemory.shared.count) sentences so far." : "")")
+                    }
+                    if settings.writingMemory {
+                        Button("Forget everything I wrote", role: .destructive) { WritingMemory.shared.clear(); settings.objectWillChange.send() }
+                    }
+                    Toggle(isOn: $settings.suggestPaths) {
+                        Text("Complete file paths")
+                        Text("After ~/ or /, suggests the names of your files and folders.")
                     }
                 }
             } header: {
@@ -705,6 +728,22 @@ struct PromptsPane: View {
                 Text("Your prompts")
             } footer: {
                 Text("These appear as buttons in the chat panel, next to Shorter, Friendlier and the others. You can also right-click anything you typed in the chat and choose “Save as a quick prompt”.")
+            }
+            Section {
+                ForEach($settings.snippets) { $sn in
+                    HStack(alignment: .top) {
+                        TextField("", text: $sn.code, prompt: Text(";code")).textFieldStyle(.roundedBorder).labelsHidden().frame(width: 110)
+                            .font(.system(.body, design: .monospaced))
+                        TextField("", text: $sn.text, prompt: Text("The text it turns into"), axis: .vertical).textFieldStyle(.roundedBorder).labelsHidden().lineLimit(1...4)
+                        Button { settings.snippets.removeAll { $0.id == sn.id } } label: { Image(systemName: "trash").foregroundStyle(.secondary) }
+                            .buttonStyle(.plain).help("Delete").accessibilityLabel("Delete snippet")
+                    }
+                }
+                Button { settings.snippets.append(Snippet(code: "", text: "")) } label: { Label("Add snippet", systemImage: "plus") }
+            } header: {
+                Text("Snippets")
+            } footer: {
+                Text("Type a snippet's code in any app and Inkwell offers its text; Tab swaps it in. Start codes with a symbol, like ;sig or ;addr, so they never match a real word. Needs next-word suggestions to be on.")
             }
         }
     }

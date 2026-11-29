@@ -134,6 +134,14 @@ final class Autocomplete {
         lastBefore = before
         debounce?.cancel()
         guard atLineEnd else { return }
+        // A snippet code just typed: offer its text.
+        if let sn = Self.snippetMatch(before, settings.snippets) {
+            correction = (sn.range, sn.code, sn.text)
+            let preview = sn.text.replacingOccurrences(of: "\n", with: " ⏎ ")
+            return show("→ " + (preview.count > 48 ? String(preview.prefix(46)) + "…" : preview), for: before)
+        }
+        // A file path being typed: finish the name from the disk.
+        if settings.suggestPaths, let rest = Self.pathCompletion(before) { return show(rest, for: before) }
         // A misspelled word just before the cursor: offer its spelling first.
         if settings.suggestSpelling, let fix = Self.spellingFix(before) {
             correction = fix
@@ -195,7 +203,12 @@ final class Autocomplete {
             if Date().timeIntervalSince(screenCache.at) > 4 { screenCache = (Date(), AX.screenContext(around: el)) }
             ctx.screen = screenCache.text
         }
-        ctx.instructions = app?.bundleIdentifier.flatMap { settings.appInstructions[$0] } ?? ""
+        ctx.instructions = [settings.customInstructions, app?.bundleIdentifier.flatMap { settings.appInstructions[$0] } ?? ""]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: " ")
+        ctx.memory = WritingMemory.shared.similar(to: before)
+        if settings.clipboardContext, let clip = NSPasteboard.general.string(forType: .string) {
+            ctx.clipboard = String(clip.trimmingCharacters(in: .whitespacesAndNewlines).prefix(400))
+        }
         let maxWords = settings.suggestionWords
         let user = Self.request(before: before, context: ctx, length: settings.completionLength,
                                 tone: settings.tone(for: app?.bundleIdentifier), language: Coordinator.shared.checker.language.name,
@@ -225,6 +238,10 @@ final class Autocomplete {
         var screen = ""
         /// The user's own instructions for this app.
         var instructions = ""
+        /// Past sentences of the user's that resemble this one (writing memory).
+        var memory: [String] = []
+        /// What's on the clipboard, when the user allows it.
+        var clipboard = ""
         var bundleID: String?
         var app: String?
         var window: String?
@@ -371,6 +388,8 @@ final class Autocomplete {
             }
         }
         if !context.instructions.isEmpty { lines.append("The user's instructions for this app (follow them): \(context.instructions.prefix(300))") }
+        if !context.memory.isEmpty { lines.append("How this user writes (their own earlier sentences; match the style, don't copy facts): " + context.memory.joined(separator: " | ")) }
+        if !context.clipboard.isEmpty { lines.append("On their clipboard (they may be about to refer to it): \(context.clipboard)") }
         let text = String(before.suffix(1500)) + "⟦CURSOR⟧" + String(context.after.prefix(300))
         let screen = context.screen.isEmpty ? "" : "\n\nOn screen above the field (what they are replying to; use it for context, never copy from it):\n<<<\n\(context.screen.suffix(1200))\n>>>"
         return lines.joined(separator: "\n") + screen + "\n\nText:\n<<<\n" + text + "\n>>>"
@@ -395,6 +414,8 @@ final class Autocomplete {
         }
         // The conversation comes first, as plain text, so the continuation answers it.
         if !context.screen.isEmpty { header = String(context.screen.suffix(700)) + "\n\n" + header }
+        // The user's own earlier sentences first: plain text the model picks its style from.
+        if !context.memory.isEmpty { header = context.memory.joined(separator: "\n") + "\n\n" + header }
         let maxTokens = length == .word ? 6 : length == .phrase ? 14 : 36
         let healCount = heal.count
         let steps = (try? await LlamaEngine.shared.continueText(path: path, prompt: header + lead, heal: heal, maxTokens: maxTokens) { text in
@@ -466,6 +487,39 @@ final class Autocomplete {
         }
         if isGrounded(best, in: before) { return best }
         return groundedPrefix(best, in: before)
+    }
+
+    /// The snippet whose code the text ends with (at the start or after a space), and where the code is.
+    static func snippetMatch(_ before: String, _ snippets: [Snippet]) -> (range: NSRange, code: String, text: String)? {
+        for sn in snippets where sn.code.count >= 2 && !sn.text.isEmpty && before.hasSuffix(sn.code) {
+            let lead = before.dropLast(sn.code.count)
+            guard lead.isEmpty || lead.last!.isWhitespace else { continue }
+            let len = (sn.code as NSString).length
+            return (NSRange(location: (before as NSString).length - len, length: len), sn.code, sn.text)
+        }
+        return nil
+    }
+
+    /// The rest of a file or folder name for a path being typed after "~/" or "/": "~/Docu" → "ments/". Uses the
+    /// longest unambiguous part when several names fit. Paths with spaces aren't followed.
+    static func pathCompletion(_ before: String, fileManager: FileManager = .default) -> String? {
+        guard let token = before.split(omittingEmptySubsequences: false, whereSeparator: \.isWhitespace).last.map(String.init),
+              token.hasPrefix("~/") || token.hasPrefix("/"), token.count >= 2, let slash = token.lastIndex(of: "/") else { return nil }
+        let dirPart = String(token[...slash]), partial = String(token[token.index(after: slash)...])
+        let dir = (dirPart as NSString).expandingTildeInPath
+        guard let names = try? fileManager.contentsOfDirectory(atPath: dir) else { return nil }
+        let fits = names.filter { ($0.hasPrefix(".") == partial.hasPrefix(".")) && $0.lowercased().hasPrefix(partial.lowercased()) && !$0.contains(" ") }.sorted()
+        guard let first = fits.first, !(partial.isEmpty && fits.count > 12) else { return nil }
+        var name = first
+        if fits.count > 1 {
+            // Several fit: only as far as they agree.
+            name = fits.dropFirst().reduce(first) { String($0.commonPrefix(with: $1, options: .caseInsensitive)) }
+        }
+        guard name.count > partial.count else { return nil }
+        var rest = String(name.dropFirst(partial.count))
+        var isDir: ObjCBool = false
+        if fits.count == 1, fileManager.fileExists(atPath: (dir as NSString).appendingPathComponent(name), isDirectory: &isDir), isDir.boolValue { rest += "/" }
+        return rest
     }
 
     /// At most `n` words of a suggestion (a leading space and the rest of a half-typed word don't use one up).

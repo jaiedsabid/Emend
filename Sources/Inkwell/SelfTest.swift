@@ -252,6 +252,38 @@ enum SelfTest {
             check(GrammarService.applyAll(two, to: txt) == "I have an apple." && GrammarService.apply(two[0], to: txt) == "I have a apple.", "editor: fixes apply to its text")
             check(ChatModel.alternatives(from: "1. glad\n- happy\n• pleased\n\"delighted\"\nglad") == ["glad", "happy", "pleased", "delighted"], "alternatives: list cleaned up")
         }
+        do {
+            check(Vault.roundTrip("I recieve → receive, private words") == "I recieve → receive, private words", "vault: text is sealed and opens again")
+            let g = Issue(range: NSRange(location: 0, length: 3), kind: .grammar, original: "has", replacement: "have", explanation: "")
+            let long = Issue(range: NSRange(location: 0, length: 60), kind: .clarity, original: "The meeting that we had yesterday was a meeting where many things were discussed.", replacement: "x", explanation: "")
+            let short = Issue(range: NSRange(location: 0, length: 11), kind: .clarity, original: "in order to", replacement: "to", explanation: "")
+            check(FixCategory.of(g) == .grammar && FixCategory.of(long) == .structure && FixCategory.of(short) == .wording
+                  && FixCategory.of(Issue(range: NSRange(location: 0, length: 1), kind: .punctuation, original: "a", replacement: "a.", explanation: "")) == .spelling, "stats: fixes sort into topics")
+            let old = Data(#"{"words":12,"found":{"grammar":2},"fixed":{"grammar":1},"dismissed":0,"rewrites":1,"mistakes":{},"apps":{"Mail":12}}"#.utf8)
+            let day = try? JSONDecoder().decode(DayStats.self, from: old)
+            check(day?.words == 12 && day?.categories.isEmpty == true && day?.apps["Mail"] == 12, "stats: older files still load")
+            let sn = [Snippet(code: ";sig", text: "Best regards,\nJaied")]
+            check(Autocomplete.snippetMatch("Thanks. ;sig", sn)?.text == "Best regards,\nJaied" && Autocomplete.snippetMatch("ba;sig", sn) == nil
+                  && Autocomplete.snippetMatch(";sig", sn)?.range == NSRange(location: 0, length: 4), "snippets: code at a word start is matched")
+            let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("inkwell-paths-\(UUID().uuidString)")
+            try? FileManager.default.createDirectory(at: tmp.appendingPathComponent("Documents"), withIntermediateDirectories: true)
+            try? FileManager.default.createDirectory(at: tmp.appendingPathComponent("Downloads"), withIntermediateDirectories: true)
+            try? Data().write(to: tmp.appendingPathComponent("notes.txt"))
+            let base = tmp.path + "/"
+            check(Autocomplete.pathCompletion("open " + base + "Docu") == "ments/" && Autocomplete.pathCompletion("open " + base + "no") == "tes.txt"
+                  && Autocomplete.pathCompletion("open " + base + "Do") == nil && Autocomplete.pathCompletion("see " + base + "zzz") == nil
+                  && Autocomplete.pathCompletion("no path here") == nil, "paths: names are finished from the disk, only when unambiguous")
+            try? FileManager.default.removeItem(at: tmp)
+            WritingMemory.shared.seedForTest(["Thanks for the quick turnaround on the invoice.", "Let's catch up after the design review tomorrow.", "The weather was lovely all weekend."])
+            check(WritingMemory.shared.similar(to: "Thanks for the invoice turnaround", force: true).first == "Thanks for the quick turnaround on the invoice."
+                  && WritingMemory.shared.similar(to: "Something unrelated entirely here", force: true).isEmpty, "memory: finds the user's similar sentences")
+            WritingMemory.shared.seedForTest([])
+            var ctx = Autocomplete.Context(app: "Mail", window: nil, field: nil, after: "")
+            ctx.memory = ["Thanks for the quick turnaround."]; ctx.clipboard = "Invoice 2291"
+            let req = Autocomplete.request(before: "Thanks for the", context: ctx, length: .phrase, tone: .natural, language: "English (US)")
+            check(req.contains("quick turnaround") && req.contains("Invoice 2291"), "suggestion: request carries writing memory and clipboard")
+            check(CorrectPrompt.system(languageName: "English (UK)", preferences: "Use British spelling.").contains("Use British spelling."), "engine: standing instructions reach the grammar prompt")
+        }
         check(Autocomplete.firstWord(of: " quick brown") == " quick" && Autocomplete.firstWord(of: "s, then") == "s,", "suggestion: first word")
         check(Autocomplete.worthSuggesting("Hello, I am writing") && !Autocomplete.worthSuggesting("Hi") && !Autocomplete.worthSuggesting("Some text here\n"), "suggestion: when to suggest")
         check(!Autocomplete.worthSuggesting("That went well. ") && !Autocomplete.worthSuggesting("That went well. We"), "suggestion: not at a new sentence")

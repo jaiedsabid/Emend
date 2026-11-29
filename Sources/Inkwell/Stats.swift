@@ -9,6 +9,22 @@ struct DayStats: Codable, Equatable {
     var rewrites = 0                    // chat results accepted
     var mistakes: [String: Int] = [:]   // "original → fix" for accepted spelling/grammar fixes
     var apps: [String: Int] = [:]       // words by app name
+    var categories: [String: Int] = [:] // accepted fixes by FixCategory
+
+    init() {}
+
+    /// Older files don't have every field: missing ones start empty.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        words = try c.decodeIfPresent(Int.self, forKey: .words) ?? 0
+        found = try c.decodeIfPresent([String: Int].self, forKey: .found) ?? [:]
+        fixed = try c.decodeIfPresent([String: Int].self, forKey: .fixed) ?? [:]
+        dismissed = try c.decodeIfPresent(Int.self, forKey: .dismissed) ?? 0
+        rewrites = try c.decodeIfPresent(Int.self, forKey: .rewrites) ?? 0
+        mistakes = try c.decodeIfPresent([String: Int].self, forKey: .mistakes) ?? [:]
+        apps = try c.decodeIfPresent([String: Int].self, forKey: .apps) ?? [:]
+        categories = try c.decodeIfPresent([String: Int].self, forKey: .categories) ?? [:]
+    }
 
     var fixedTotal: Int { fixed.values.reduce(0, +) }
     var foundTotal: Int { found.values.reduce(0, +) }
@@ -19,6 +35,7 @@ struct DayStats: Codable, Equatable {
         fixed.merge(o.fixed, uniquingKeysWith: +)
         mistakes.merge(o.mistakes, uniquingKeysWith: +)
         apps.merge(o.apps, uniquingKeysWith: +)
+        categories.merge(o.categories, uniquingKeysWith: +)
     }
 }
 
@@ -82,8 +99,10 @@ final class Stats: ObservableObject {
     func found(_ kind: IssueKind) { record { $0.found[kind.rawValue, default: 0] += 1 } }
 
     func fixed(_ issue: Issue) {
+        FixHistory.shared.add(issue, app: Coordinator.shared.frontApp?.localizedName)
         record { d in
             d.fixed[issue.kind.rawValue, default: 0] += 1
+            d.categories[FixCategory.of(issue).rawValue, default: 0] += 1
             if !issue.kind.isSentenceLevel, issue.original.count <= 40 {
                 d.mistakes["\(issue.original) → \(issue.replacement)", default: 0] += 1
             }

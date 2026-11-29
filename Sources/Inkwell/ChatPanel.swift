@@ -89,8 +89,10 @@ final class ChatModel: ObservableObject {
         }
         let s = AppSettings.shared
         var system = ChatPrompt.system(tone: s.tone(for: app?.bundleIdentifier), language: s.language.name, writeMode: isWriteMode)
-        if let extra = app?.bundleIdentifier.flatMap({ s.appInstructions[$0] }), !extra.isEmpty {
-            system += "\n\nThe user's standing instructions for this app (follow them unless the request says otherwise): \(extra)"
+        let standing = [s.customInstructions, app?.bundleIdentifier.flatMap { s.appInstructions[$0] } ?? ""]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: " ")
+        if !standing.isEmpty {
+            system += "\n\nThe user's standing instructions (follow them unless the request says otherwise): \(standing)"
         }
         let messages = ChatPrompt.messages(source: source, turns: turns)
         loading = true
@@ -267,6 +269,10 @@ struct ChatView: View {
                         // Pick one: it replaces the selected words.
                         FlowChips(items: ChatModel.alternatives(from: result)) { pick in model.choose(pick); accept() }
                     } else {
+                        if turn.prompt.hasPrefix("Translate") {
+                            Label("Translation preview · your original stays above until you accept", systemImage: "globe")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                         Text(result).font(.body).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                     }
                     if isLast, !turn.isAlternatives {
@@ -287,6 +293,7 @@ struct ChatView: View {
                                 } label: { Label("Copy", systemImage: "doc.on.doc") }
                                 .buttonStyle(SecondaryButtonStyle())
                             }
+                            ReadAloudButton(text: result)
                             Button { model.retry() } label: { Image(systemName: "arrow.clockwise") }
                                 .buttonStyle(SecondaryButtonStyle()).help("Try again for a different version").accessibilityLabel("Refresh")
                             Button("Discard", action: close)
@@ -442,11 +449,13 @@ final class ChatController {
     }
 
     func close() {
+        Speaker.shared.stop()
         model.reset()
         panel.orderOut(nil)
     }
 
     private func accept() {
+        Speaker.shared.stop()
         guard let result = model.latestResult else { return }
         let el = model.element, range = model.range, source = model.source, app = model.app
         let editable = model.sourceEditable && !model.acceptCopies

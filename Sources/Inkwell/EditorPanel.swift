@@ -16,7 +16,7 @@ enum GrammarService {
         let tooSmall = s.engine == .local && (ModelStore.shared.model(s.localModelID).map { !$0.checksGrammar } ?? false)
         if !tooSmall, let client = try? AI.client() {
             let size = s.engine == .cloud && !s.provider.isLocal ? 20 : 4
-            let system = CorrectPrompt.system(languageName: language.name, dictionary: s.dictionary)
+            let system = CorrectPrompt.system(languageName: language.name, dictionary: s.dictionary, preferences: s.customInstructions)
             for start in stride(from: 0, to: sentences.count, by: size) {
                 let batch = Array(sentences[start..<min(start + size, sentences.count)])
                 var byID: [Int: String] = [:]
@@ -192,6 +192,7 @@ struct EditorView: View {
                 Button(action: copy) { HStack(spacing: 6) { Label("Copy", systemImage: "doc.on.doc"); KeyHint("⇧⌘↩") } }
                     .buttonStyle(SecondaryButtonStyle())
                     .keyboardShortcut(.return, modifiers: [.command, .shift])
+                ReadAloudButton(text: model.text)
                 Spacer()
             }
             .padding(12)
@@ -263,6 +264,7 @@ final class EditorController {
     }
 
     func close() {
+        Speaker.shared.stop()
         model.reset()
         panel.orderOut(nil)
     }
