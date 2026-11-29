@@ -78,6 +78,10 @@ final class Coordinator: ObservableObject {
                 if app?.processIdentifier != ProcessInfo.processInfo.processIdentifier { self?.card.hide() }
             }
         }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didDeactivateApplicationNotification, object: nil, queue: .main) { note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            MainActor.assumeIsolated { if let app { AX.release(app: app) } }
+        }
         checker.$issues.sink { [weak self] issues in
             DispatchQueue.main.async {
                 guard let self else { return }

@@ -249,17 +249,28 @@ enum AX {
     private static var prepared = Set<pid_t>()
 
     /// Chromium and Electron apps (Chrome, Slack, Discord, VS Code…) only build their accessibility tree when asked.
+    private static let chromium = ["com.google.Chrome", "com.google.Chrome.beta", "com.brave.Browser", "com.microsoft.edgemac",
+                                   "company.thebrowser.Browser", "com.vivaldi.Vivaldi", "com.operasoftware.Opera"]
+
     static func prepare(app: NSRunningApplication) {
         let pid = app.processIdentifier
         guard !prepared.contains(pid) else { return }
         prepared.insert(pid)
         let appEl = AXUIElementCreateApplication(pid)
         AXUIElementSetAttributeValue(appEl, "AXManualAccessibility" as CFString, kCFBooleanTrue)
-        let chromium = ["com.google.Chrome", "com.google.Chrome.beta", "com.brave.Browser", "com.microsoft.edgemac",
-                        "company.thebrowser.Browser", "com.vivaldi.Vivaldi", "com.operasoftware.Opera"]
         if let id = app.bundleIdentifier, chromium.contains(id) {
             AXUIElementSetAttributeValue(appEl, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
         }
+    }
+
+    /// Chromium browsers only expose page text with "enhanced user interface" on, but while it is on, window managers
+    /// (Rectangle, Magnet, Stage Manager moves) animate that browser's windows slowly. So it is on only while the
+    /// browser is in front, and off again the moment the user switches away, which is when windows get moved.
+    static func release(app: NSRunningApplication) {
+        let pid = app.processIdentifier
+        guard prepared.contains(pid), let id = app.bundleIdentifier, chromium.contains(id) else { return }
+        prepared.remove(pid)
+        AXUIElementSetAttributeValue(AXUIElementCreateApplication(pid), "AXEnhancedUserInterface" as CFString, kCFBooleanFalse)
     }
 }
 

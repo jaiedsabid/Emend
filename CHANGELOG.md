@@ -14,6 +14,10 @@ All notable changes to Inkwell are listed here. The format follows [Keep a Chang
 - Check speed is a simple choice: Fast, Balanced or Relaxed.
 - Local models under about 1.5 GB (such as Llama 3.2 1B) no longer check grammar, because they invent mistakes. They still do next-word suggestions, and Inkwell tells you to pick a larger model.
 
+### Fixed
+
+- Chromium browsers (Chrome, Brave, Edge, Arc, Vivaldi, Opera) no longer animate slowly with window managers such as Rectangle while Inkwell runs: the accessibility mode Inkwell needs is on only while the browser is in front.
+
 ### Added
 
 - **Suggestions that know what you're replying to.** With "Use the conversation on screen" on (off by default), next-word suggestions read the text shown in the same window, such as the message above your reply.
@@ -25,6 +29,17 @@ All notable changes to Inkwell are listed here. The format follows [Keep a Chang
 - **Alternatives.** Select a word or short phrase, press ⌥ Space and choose Alternatives to pick another way to say it.
 - **Refresh and Discard** in the Improve panel: try again for a different version, or close without changing your text.
 - **Per-app switches** for grammar and for next-word suggestions (Settings → Apps & Websites → •••), so one can be off while the other stays on.
+- **Fix history** (off by default): the fixes you accept, with a few words around them, encrypted on your Mac. Search it, filter by topic, and choose to keep entries for 7 days, 30 days or without limit.
+- **Practice** from your own mistakes: "which is right?" questions made from your history.
+- **Stats by topic:** Grammar, Spelling & punctuation, Sentence structure, Wording & clarity, Other.
+- **Learn how I write** (off by default): Inkwell remembers sentences you finish, encrypted on your Mac, so suggestions sound like you. Turning it off forgets them.
+- **Snippets:** type a short code such as `;sig` and Tab swaps in your saved text.
+- **File path completion** after `~/` or `/`, and **clipboard context** for suggestions (both off by default).
+- **Your instructions** for every app (Settings → Writing), used by checks, rewrites and suggestions.
+- **A model for each task:** with more than one local model downloaded, pick one for suggestions and one for rewrites.
+- **Read aloud** in the Improve panel and the editor.
+- **Export and import settings** to move them to another Mac (API keys are not included).
+- The download opens in a window that shows where to drag Inkwell.
 - **Quoted email text is skipped.** In a reply, Inkwell checks what you wrote, not the message below "On … wrote:", a forwarded-message line, an Outlook header block or ">" lines.
 - `--evaltest MODEL_ID` scores the grammar engine on 90 sentences with known answers, and next-word suggestions on 26 cases.
 

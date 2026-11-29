@@ -24,7 +24,8 @@ swift build                 # debug build in .build/debug, for the command-line 
 2. It runs `swift build -c release`. SwiftPM also fetches Sparkle, pinned in `Package.swift` and `Package.resolved`.
 3. It assembles `dist/Inkwell.app`: the binary, `llama.framework`, `Sparkle.framework` (without its XPC services, since the app isn't sandboxed), the icons, and an `Info.plist` written by the script. The version comes from `VERSION`, or from `INKWELL_VERSION` and `INKWELL_BUILD` when they're set.
 4. It signs everything inside out (Sparkle's helpers, the frameworks, then the app) with the **Inkwell Signing** identity. If that identity doesn't exist, it signs ad hoc.
-5. Unless `SKIP_DMG=1` is set, it makes `dist/Inkwell.dmg` with an Applications shortcut.
+5. Unless `SKIP_DMG=1` is set, `scripts/make_dmg.sh` makes `dist/Inkwell.dmg`: the app and an Applications shortcut on a background (`Resources/dmg-background.tiff`, drawn from `brand/dmg-background.html`). Finder sets the window layout; without Automation permission the image is still made, with a plain window.
+6. With `NOTARY_PROFILE` set (and `SIGN_IDENTITY` a Developer ID certificate, `HARDENED=1`), it notarizes and staples the image. This needs an Apple Developer ID and has not been run yet.
 
 **Use the fixed signing identity.** With an ad hoc signature, macOS treats every build as a new app and asks for Accessibility again. Run `scripts/signing_identity.sh create` once on a new Mac, or import your backup of the identity.
 
@@ -62,6 +63,7 @@ All sources are in `Sources/Inkwell`.
 | `AX.swift` | Accessibility helpers: focused element, value, selection, word bounds, secure-field and search-field detection, and the Chromium/Electron switches. |
 | `Checker.swift` | Splits text into sentences and caches AI results per sentence. The grammar pass (`CorrectPrompt`) asks the model for each sentence corrected, diffs it into fixes and applies the safety checks; the optional style pass (`CheckPrompt`) adds clarity and tone rewrites. Merges spelling, local rules, punctuation rules and AI fixes, skips quoted email text, and remembers accepted fixes so a fixed sentence isn't checked again. |
 | `EditorPanel.swift` | The editor window for text Inkwell can't mark in place, and `GrammarService`, which checks a whole text in one go. |
+| `Vault.swift` | Encrypted local files (AES-GCM, key in the Keychain) for the opt-in fix history and writing memory; the fix topics; read aloud. |
 | `EvalSet.swift` | The sentences and cases with known answers behind `--evaltest`. |
 | `Rules.swift` | Instant offline English rules: doubled words, a/an, confused words, spacing, intro commas, wordy phrases. |
 | `Autocomplete.swift` | Next-word suggestions. With local models it continues the text directly and scores each word by probability; with cloud and Apple models it uses an instruction prompt. Also handles macOS word completions, the Tab, → and Esc key tap, and accepting. |

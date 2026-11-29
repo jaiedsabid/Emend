@@ -60,7 +60,8 @@ Select text in any app and press **⌥ Space** (you can change the shortcut). As
 - **Translate** into any of 19 languages, or **Draft a reply** to a message you selected.
 - **Alternatives** for a selected word or short phrase: pick another way to say it.
 - **Refresh** for a different version, **Discard** to close without changes.
-- Save your own prompts as chips, and give each app its own standing instructions.
+- Save your own prompts as chips, give every app or each app standing instructions, and have a result read aloud.
+- **Snippets:** type a short code such as `;sig` in any app and Tab swaps in your saved text.
 - With nothing selected, it writes new text at the cursor.
 
 ## Next-word suggestions
@@ -99,7 +100,7 @@ Everything you change often is one click away: turn Inkwell off everywhere, paus
 
 ## Writing stats
 
-Words written, fixes accepted, rewrites, your most common mistakes and where you write most, for today, 7 days or 30 days. Only counts are kept, on your Mac, and you can turn them off.
+Words written, fixes accepted by topic, rewrites, the mistakes you repeat and where you write most, for today, 7 days or 30 days. Turn on the fix history to search what you fixed and to practise with questions made from your own mistakes. Everything stays on your Mac.
 
 <p align="center">
   <a href="images/settings-stats.png"><img src="images/settings-stats.png" alt="Writing stats with words per day and fixes by type" width="100%"></a>
@@ -145,7 +146,8 @@ Quit Inkwell from its menu, drag it from Applications to the Trash, and if you l
 - Spelling and the instant checks run offline. With a local model, Apple's on-device model or a local Ollama, nothing you write leaves your Mac.
 - With a cloud provider, the sentences being checked or rewritten are sent to that provider with your key, and nothing else.
 - No analytics, no crash reporting, no account, no ads. The only other network use is downloading a model from Hugging Face when you ask for one, and the update check: once a day, a request for the update feed on GitHub (switch it off in Settings → General).
-- Settings, your dictionary and writing stats (counts only, never your text) stay in your user folder. API keys are kept in the Keychain.
+- Settings, your dictionary and writing stats (counts, plus the short "wrong → right" pairs you fixed) stay in your user folder. API keys are kept in the Keychain.
+- Three features that read more are **off until you turn them on**: the fix history and "Learn how I write" (both kept encrypted on your Mac, and deleted when you turn them off), and using the conversation on screen or the clipboard for suggestions. With a local model none of that leaves your Mac; with a cloud AI the context is sent with your text.
 - Accepting a fix doesn't go through your clipboard, so clipboard managers don't fill up with Inkwell's edits.
 
 ## Build from source

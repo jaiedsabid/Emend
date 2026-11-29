@@ -47,22 +47,30 @@ cp Resources/AppIcon.icns Resources/MenuIcon.png Resources/MenuIcon@2x.png Resou
 # Sign with the fixed "Inkwell Signing" identity when there is one, so macOS keeps the Accessibility permission across
 # builds. Without one the build is ad hoc signed and macOS asks for Accessibility again after every build.
 IDENTITY="${SIGN_IDENTITY:-}"
+# Apple's notary service only accepts the hardened runtime.
+RUNTIME=""; [ "${HARDENED:-0}" = "1" ] && RUNTIME="--options runtime"
 if [ -z "$IDENTITY" ]; then
   IDENTITY="$(security find-identity -p codesigning 2>/dev/null | awk 'index($0, "\"Inkwell Signing\"") {print $2; exit}')"
 fi
 if [ "$IDENTITY" = "-" ]; then IDENTITY=""; fi
-codesign --force --sign "${IDENTITY:--}" $APP/Contents/Frameworks/llama.framework
+codesign --force $RUNTIME --sign "${IDENTITY:--}" $APP/Contents/Frameworks/llama.framework
 # Sparkle inside out: its helpers, then the framework.
 SFW=$APP/Contents/Frameworks/Sparkle.framework/Versions/B
-codesign --force --sign "${IDENTITY:--}" $SFW/Autoupdate
-codesign --force --sign "${IDENTITY:--}" $SFW/Updater.app
-codesign --force --sign "${IDENTITY:--}" $APP/Contents/Frameworks/Sparkle.framework
-codesign --force --sign "${IDENTITY:--}" $APP
+codesign --force $RUNTIME --sign "${IDENTITY:--}" $SFW/Autoupdate
+codesign --force $RUNTIME --sign "${IDENTITY:--}" $SFW/Updater.app
+codesign --force $RUNTIME --sign "${IDENTITY:--}" $APP/Contents/Frameworks/Sparkle.framework
+codesign --force $RUNTIME --sign "${IDENTITY:--}" $APP
 if [ -n "$IDENTITY" ]; then echo "Signed with the fixed identity $IDENTITY"
 else echo "Signed ad hoc: macOS asks for Accessibility again after every build. Run scripts/signing_identity.sh create for a fixed identity." >&2; fi
 if [ "${SKIP_DMG:-0}" != "1" ]; then
-  rm -rf dist/dmg && mkdir dist/dmg && cp -R $APP dist/dmg/ && ln -s /Applications dist/dmg/Applications
-  hdiutil create -volname Inkwell -srcfolder dist/dmg -ov -format UDZO dist/Inkwell.dmg >/dev/null
-  rm -rf dist/dmg
+  scripts/make_dmg.sh $APP dist/Inkwell.dmg
+  # Optional: notarize, for people with an Apple Developer ID. Set SIGN_IDENTITY to the "Developer ID Application"
+  # certificate, HARDENED=1, and NOTARY_PROFILE to a profile saved with `xcrun notarytool store-credentials`.
+  if [ -n "${NOTARY_PROFILE:-}" ]; then
+    codesign --force --sign "$IDENTITY" dist/Inkwell.dmg
+    xcrun notarytool submit dist/Inkwell.dmg --keychain-profile "$NOTARY_PROFILE" --wait
+    xcrun stapler staple dist/Inkwell.dmg
+    echo "Notarized and stapled dist/Inkwell.dmg"
+  fi
 fi
 echo "Built: $APP (version $VERSION, build $BUILD)"

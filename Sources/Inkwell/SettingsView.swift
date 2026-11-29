@@ -1,5 +1,6 @@
 import Combine
 import SwiftUI
+import UniformTypeIdentifiers
 
 enum SettingsPane: String, CaseIterable, Identifiable {
     case general, writing, apps, prompts, privacy, ai, stats
@@ -157,6 +158,17 @@ struct GeneralPane: View {
                     Text("Once a day. Inkwell asks before installing anything.")
                 }
             }
+            Section {
+                LabeledContent {
+                    HStack {
+                        Button("Export…") { Self.exportSettings() }
+                        Button("Import…") { Self.importSettings() }
+                    }
+                } label: {
+                    Text("Move settings to another Mac")
+                    Text("Saves your settings, tones, dictionary, prompts and snippets to a file. API keys are not included. Keep the file in iCloud Drive to share it between your Macs.")
+                }
+            } header: { Text("Backup") }
             Section("About") {
                 LabeledContent("Version", value: Self.version)
                 LabeledContent("Source and releases") {
@@ -169,6 +181,31 @@ struct GeneralPane: View {
 }
 
 extension GeneralPane {
+    static func exportSettings() {
+        guard let data = AppSettings.exportData() else { return }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "Inkwell settings.plist"
+        panel.allowedContentTypes = [.propertyList]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        try? data.write(to: url, options: .atomic)
+    }
+
+    static func importSettings() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.propertyList]
+        guard panel.runModal() == .OK, let url = panel.url, let data = try? Data(contentsOf: url) else { return }
+        let alert = NSAlert()
+        if let n = AppSettings.importData(data) {
+            alert.messageText = "Imported \(n) settings"
+            alert.informativeText = "Inkwell restarts now to load them."
+            alert.runModal()
+            AX.relaunch()
+        } else {
+            alert.messageText = "That isn't an Inkwell settings file"
+            alert.runModal()
+        }
+    }
+
     static var version: String {
         let info = Bundle.main.infoDictionary
         let v = info?["CFBundleShortVersionString"] as? String ?? "dev"

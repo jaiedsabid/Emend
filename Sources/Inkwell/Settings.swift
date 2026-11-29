@@ -429,3 +429,31 @@ struct SavedPrompt: Codable, Identifiable, Equatable {
         .init(title: "Explain simply", instruction: "Rewrite this so anyone could understand it, without jargon."),
     ]
 }
+
+extension AppSettings {
+    // MARK: Export / import (a way to move settings between Macs without an account)
+
+    /// Keys that belong to this Mac or to other systems, not to the user's choices.
+    private static func isPortable(_ key: String) -> Bool {
+        !(key.hasPrefix("NS") || key.hasPrefix("SU") || key.hasPrefix("Apple") || key.hasPrefix("com.apple")
+          || ["onboarded", "logFormat", "offeredLoginItem", "hotkeyClashDismissed", "pausedUntil", "suggestionsPausedUntil"].contains(key))
+    }
+
+    /// Every setting as a property list. API keys aren't in it: they stay in the Keychain.
+    static func exportData() -> Data? {
+        guard let id = Bundle.main.bundleIdentifier ?? Optional("app.inkwell.mac"),
+              let all = UserDefaults.standard.persistentDomain(forName: id) else { return nil }
+        let portable = all.filter { isPortable($0.key) }
+        return try? PropertyListSerialization.data(fromPropertyList: ["inkwellSettings": 1, "values": portable], format: .xml, options: 0)
+    }
+
+    /// Applies an exported file. Returns how many settings were set; the app must be restarted to load them.
+    @discardableResult
+    static func importData(_ data: Data) -> Int? {
+        guard let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+              plist["inkwellSettings"] != nil, let values = plist["values"] as? [String: Any] else { return nil }
+        var n = 0
+        for (k, v) in values where isPortable(k) { UserDefaults.standard.set(v, forKey: k); n += 1 }
+        return n
+    }
+}
