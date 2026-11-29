@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import Combine
 import SwiftUI
 
 /// Checks a whole text in one go (spelling, offline rules and the AI grammar pass), outside the live field checker.
@@ -159,7 +160,7 @@ struct EditorView: View {
                     Spacer()
                     Button("Fix all") { model.applyAll() }.buttonStyle(.plain).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.accent)
                 }
-                .padding(.horizontal, 14).padding(.top, 8)
+                .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 2)
                 ScrollView {
                     VStack(spacing: 4) {
                         ForEach(model.fixes) { fix in
@@ -173,9 +174,10 @@ struct EditorView: View {
                             .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                         }
                     }
-                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .padding(.horizontal, 12).padding(.top, 6).padding(.bottom, 10)
                 }
-                .frame(maxHeight: 170)
+                // As tall as its rows, up to about four; more than that scrolls.
+                .frame(height: min(CGFloat(model.fixes.count) * 39 + 12, 172))
             } else if !model.checking, !model.text.isEmpty {
                 Divider()
                 Label("No mistakes found", systemImage: "checkmark.circle.fill").font(.callout).foregroundStyle(.green)
@@ -209,10 +211,16 @@ final class EditorController {
     private let panel = FloatingPanel(allowKey: true)
     let model = EditorModel()
 
+    private var bag = Set<AnyCancellable>()
+
     private init() {
         panel.isMovableByWindowBackground = true
         panel.host(EditorView(model: model, putBack: { [weak self] in self?.putBack() }, copy: { [weak self] in self?.copy() },
                               close: { [weak self] in self?.close() }))
+        // The window is sized to its content, so it has to follow when suggestions come and go.
+        model.$fixes.map(\.count).removeDuplicates().combineLatest(model.$checking.removeDuplicates())
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.panel.fit() } }
+            .store(in: &bag)
     }
 
     var isOpen: Bool { panel.isVisible }

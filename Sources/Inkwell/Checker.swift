@@ -446,7 +446,7 @@ enum CorrectPrompt {
         // they stop), and one that's there is never taken away.
         if let end = original.last, let cEnd = corrected.last {
             if end.isLetter || end.isNumber, ".!?".contains(cEnd) { corrected = String(corrected.dropLast()) }
-            else if ".!?".contains(end), cEnd.isLetter || cEnd.isNumber { corrected.append(end) }
+            else if ".!?,;:".contains(end), cEnd.isLetter || cEnd.isNumber { corrected.append(end) }   // "Hi Sam," keeps its comma
         }
         guard !corrected.isEmpty, corrected != original else { return [] }
 

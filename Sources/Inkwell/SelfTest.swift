@@ -194,6 +194,7 @@ enum SelfTest {
                   && fix("John has been passed away.", "John has passed away.") == "John has passed away.", "engine: moved and removed words")
             check(CorrectPrompt.issues(from: "ok see you at 5", to: "OK see you at 5.").isEmpty
                   && CorrectPrompt.issues(from: "Be there soon.", to: "Be there soon").isEmpty
+                  && CorrectPrompt.issues(from: "Hi Sam,", to: "Hi Sam").isEmpty
                   && CorrectPrompt.issues(from: "She said that that was fine.", to: "She said that was fine.").isEmpty, "engine: style choices and real doubles left alone")
             check(CorrectPrompt.kind(of: "recieve", to: "receive") == .spelling && CorrectPrompt.kind(of: "monday", to: "Monday") == .capitalization
                   && CorrectPrompt.kind(of: "However", to: "However,") == .punctuation && CorrectPrompt.kind(of: "has", to: "have") == .grammar

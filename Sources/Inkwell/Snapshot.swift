@@ -98,6 +98,8 @@ enum Snapshot {
         AppSettings.shared.engine = .local
         render(SettingsView(), "settings-local", url)
         AppSettings.shared.engine = savedEngine
+        // The whole stats pane, taller than the settings window, to see the sections below the fold.
+        render(StatsPane().formStyle(.grouped).frame(width: 560, height: 1500).background(Color(nsColor: .windowBackgroundColor)), "stats-full", url)
         for pane in SettingsPane.allCases {
             SettingsNav.shared.pane = pane
             render(SettingsView(), "settings-\(pane.rawValue)", url)

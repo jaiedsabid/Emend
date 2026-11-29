@@ -37,7 +37,7 @@ struct StatsPane: View {
                 ForEach(kinds, id: \.self) { kind in
                     let n = s.total.fixed[kind.rawValue] ?? 0
                     HStack(spacing: 10) {
-                        Text(kind.label).frame(width: 70, alignment: .leading)
+                        Text(kind.label).lineLimit(1).frame(width: 150, alignment: .leading)
                         GeometryReader { g in
                             RoundedRectangle(cornerRadius: 4)
                                 .fill(Color(nsColor: kind.color))
@@ -58,7 +58,7 @@ struct StatsPane: View {
                 ForEach(FixCategory.allCases) { cat in
                     let n = s.total.categories[cat.rawValue] ?? 0
                     HStack(spacing: 10) {
-                        Text(cat.label).frame(width: 150, alignment: .leading)
+                        Text(cat.label).lineLimit(1).frame(width: 150, alignment: .leading)
                         GeometryReader { g in
                             RoundedRectangle(cornerRadius: 4).fill(Theme.accent)
                                 .frame(width: max(n > 0 ? 6 : 0, g.size.width * CGFloat(n) / CGFloat(maxCat)))
