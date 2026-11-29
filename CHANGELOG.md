@@ -45,6 +45,10 @@ All notable changes to Inkwell are listed here. The format follows [Keep a Chang
 - **Websites** get their own row in Settings → Apps & Websites, with instructions per website and a switch to turn Inkwell off there.
 - **Learn from what I write here:** a switch per app and per website for the writing memory.
 - **Pause suggestions until I resume,** an **All time** range in the stats, and switches to hide built-in actions from the Improve panel.
+- **My other language:** type a word in your other language mid-sentence and Inkwell offers it in the language you're writing ("pass me the cuchara" → spoon). Tab swaps it in.
+- **Run suggestions on a local model** while a cloud or Apple AI does the checks and rewrites: faster, and what you type as you go stays on your Mac.
+- **A model for explanations** as well as for suggestions and for rewrites and alternatives.
+- **Sort with AI** in the fix history: your AI puts rewordings and rewrites into the right topic. The stats also show how many accepted changes were to wording that was already correct.
 - **Quoted email text is skipped.** In a reply, Inkwell checks what you wrote, not the message below "On … wrote:", a forwarded-message line, an Outlook header block or ">" lines.
 - `--evaltest MODEL_ID` scores the grammar engine on 90 sentences with known answers, and next-word suggestions on 26 cases.
 

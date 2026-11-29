@@ -92,6 +92,44 @@ final class FixHistory: ObservableObject {
         var replacement: String
         var before = ""
         var after = ""
+        /// True once the AI (not just the rules) chose the topic.
+        var sorted: Bool?
+    }
+
+    @Published private(set) var sorting = false
+    /// Fixes whose topic the rules can't be sure of: rewordings and rewrites.
+    var unsortedCount: Int { entries.filter { $0.sorted != true && [.wording, .structure, .other].contains($0.category) }.count }
+
+    static let sortSchema: [String: Any] = [
+        "type": "object",
+        "properties": ["topic": ["type": "string", "enum": FixCategory.allCases.map(\.rawValue)]],
+        "required": ["topic"], "additionalProperties": false,
+    ]
+
+    /// Asks the AI for the topic of each fix the rules weren't sure about, and moves its count in the stats.
+    func sortWithAI(limit: Int = 60) async {
+        guard !sorting, let client = try? AI.client() else { return }
+        sorting = true
+        defer { sorting = false }
+        let system = """
+        You sort one accepted writing edit into a topic. Topics: "grammar" (agreement, tense, articles, word forms), \
+        "spelling" (spelling, punctuation, capital letters), "structure" (the sentence was rebuilt or reordered), \
+        "wording" (a clearer or shorter choice of words, same structure), "other". Reply as JSON: {"topic": "..."}.
+        """
+        for id in entries.filter({ $0.sorted != true && [.wording, .structure, .other].contains($0.category) }).suffix(limit).map(\.id) {
+            guard let i = entries.firstIndex(where: { $0.id == id }) else { continue }
+            let e = entries[i]
+            let user = "Before: \(e.before) \(e.original) \(e.after)\nAfter: \(e.before) \(e.replacement) \(e.after)"
+            struct Reply: Decodable { var topic: String }
+            if let raw = try? await client.complete(system: system, messages: [.init(role: .user, text: user)], jsonSchema: Self.sortSchema, purpose: .check),
+               let data = extractJSONObject(raw), let r = try? JSONDecoder().decode(Reply.self, from: data), let topic = FixCategory(rawValue: r.topic),
+               let j = entries.firstIndex(where: { $0.id == id }) {
+                if topic != entries[j].category { Stats.shared.moveCategory(from: entries[j].category, to: topic, on: entries[j].date) }
+                entries[j].category = topic
+                entries[j].sorted = true
+            }
+        }
+        scheduleSave()
     }
 
     @Published private(set) var entries: [Entry] = []

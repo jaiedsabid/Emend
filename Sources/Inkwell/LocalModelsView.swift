@@ -41,7 +41,8 @@ struct LocalModelsSection: View {
         if store.installed.count > 1 {
             Section {
                 taskPicker("Next-word suggestions", selection: $settings.suggestionModelID)
-                taskPicker("Rewrites", selection: $settings.rewriteModelID)
+                taskPicker("Rewrites and alternatives", selection: $settings.rewriteModelID)
+                taskPicker("Explanations", selection: $settings.explainModelID)
             } header: {
                 Text("A model for each task")
             } footer: {

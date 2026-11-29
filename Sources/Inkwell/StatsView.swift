@@ -68,6 +68,10 @@ struct StatsPane: View {
                         Text("\(n)").monospacedDigit().foregroundStyle(.secondary).frame(width: 40, alignment: .trailing)
                     }
                 }
+                let style = (s.total.fixed[IssueKind.clarity.rawValue] ?? 0) + (s.total.fixed[IssueKind.tone.rawValue] ?? 0)
+                if style > 0 {
+                    LabeledContent("Changed wording that was already correct", value: "\(style)")
+                }
             }
 
             Section("Mistakes you repeat") {
@@ -222,6 +226,13 @@ struct HistorySection: View {
                 }
                 .onChange(of: settings.historyDays) { _, _ in history.prune() }
                 if !history.entries.isEmpty {
+                    LabeledContent {
+                        if history.sorting { ProgressView().controlSize(.small) }
+                        else { Button("Sort with AI") { Task { await history.sortWithAI() } }.disabled(history.unsortedCount == 0 || !AI.isConfigured) }
+                    } label: {
+                        Text("Sort fixes into topics")
+                        Text(history.unsortedCount == 0 ? "Every fix is sorted." : "\(history.unsortedCount) fixes were sorted by simple rules. Your AI can sort them more exactly.")
+                    }
                     Button("Clear history…", role: .destructive) { confirmClear = true }
                         .confirmationDialog("Delete the history of your fixes?", isPresented: $confirmClear) {
                             Button("Delete history", role: .destructive) { history.clear() }

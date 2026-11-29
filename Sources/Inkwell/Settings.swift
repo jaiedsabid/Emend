@@ -284,6 +284,11 @@ final class AppSettings: ObservableObject {
     /// Local models for one task each; empty means "the same as checking".
     @Published var suggestionModelID: String { didSet { save("suggestionModelID", suggestionModelID) } }
     @Published var rewriteModelID: String { didSet { save("rewriteModelID", rewriteModelID) } }
+    @Published var explainModelID: String { didSet { save("explainModelID", explainModelID) } }
+    /// With a cloud or Apple engine, still run next-word suggestions on a downloaded local model.
+    @Published var localSuggestions: Bool { didSet { save("localSuggestions", localSuggestions) } }
+    /// The user's other language (a WritingLanguage code): a word typed in it gets its translation as a suggestion.
+    @Published var otherLanguageCode: String { didSet { save("otherLanguageCode", otherLanguageCode) } }
     /// One more key that accepts a suggestion, one word per press.
     @Published var extraAcceptKey: ExtraAcceptKey { didSet { save("extraAcceptKey", extraAcceptKey) } }
     @Published var customAcceptShortcut: Shortcut { didSet { save("customAcceptShortcut", customAcceptShortcut) } }
@@ -382,6 +387,9 @@ final class AppSettings: ObservableObject {
         snippets = load("snippets", [])
         suggestionModelID = load("suggestionModelID", "")
         rewriteModelID = load("rewriteModelID", "")
+        explainModelID = load("explainModelID", "")
+        localSuggestions = load("localSuggestions", false)
+        otherLanguageCode = load("otherLanguageCode", "")
         noGrammarApps = load("noGrammarApps", [])
         noSuggestionApps = load("noSuggestionApps", [])
         editorHotkey = load("editorHotkey", Shortcut(keyCode: UInt32(kVK_Space), modifiers: UInt32(controlKey | optionKey), key: "Space"))

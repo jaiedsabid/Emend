@@ -205,4 +205,44 @@ enum EvalSet {
         print(String(format: "Suggestions shown: %d/%d, right: %d/%d (%.0f%%). Quiet where nothing can be known: %d/%d (%.0f%%)", shown, wanted, right, shown, r * 100, quiet, unknown, q * 100))
         return (r, q)
     }
+
+    /// A sentence with one word in another language, and the English words that are right in its place.
+    static let foreign: [(before: String, language: String, expect: [String])] = [
+        ("Could you pass me the cuchara ", "es", ["spoon"]),
+        ("I left my llaves ", "es", ["keys"]),
+        ("We need more tiempo ", "es", ["time"]),
+        ("The reunión ", "es", ["meeting"]),
+        ("She bought a new coche ", "es", ["car"]),
+        ("I will send the factura ", "es", ["invoice", "bill"]),
+        ("Thanks for your ayuda ", "es", ["help"]),
+        ("The report is almost listo ", "es", ["ready", "done", "finished"]),
+        ("Can we talk mañana ", "es", ["tomorrow"]),
+        ("I need the Schlüssel ", "de", ["key", "keys"]),
+        ("The Rechnung ", "de", ["invoice", "bill"]),
+        ("We have a Besprechung ", "de", ["meeting", "discussion"]),
+        ("Thanks for your Geduld ", "de", ["patience"]),
+        ("I will call you morgen ", "de", ["tomorrow"]),
+        ("The deadline is nächste ", "de", ["next"]),
+        ("I bought some pain ", "fr", ["bread"]),
+        ("Thanks for the cadeau ", "fr", ["gift", "present"]),
+        ("See you demain ", "fr", ["tomorrow"]),
+        ("The réunion ", "fr", ["meeting"]),
+        ("I lost my clés ", "fr", ["keys"]),
+    ]
+
+    /// Scores "word from your other language": is the word spotted, and is the translation right.
+    @MainActor
+    static func runForeign(_ client: LLMClient) async -> Double {
+        let english = WritingLanguage.all.first { $0.code == "en-US" } ?? WritingLanguage.all[0]
+        var spotted = 0, right = 0
+        for c in foreign {
+            guard let other = WritingLanguage.all.first(where: { $0.code == c.language }),
+                  let f = Autocomplete.foreignWord(c.before, main: english, other: other) else { print("  not spotted   \(c.before)"); continue }
+            spotted += 1
+            let t = await Autocomplete.translateWord(f.word, sentence: c.before, from: other.name, to: english.name, client: client) ?? ""
+            if c.expect.contains(where: { t.lowercased() == $0 || t.lowercased().hasSuffix(" " + $0) }) { right += 1 } else { print("  wrong word    \(c.before)→ [\(t)] want \(c.expect[0])") }
+        }
+        print(String(format: "Foreign words spotted: %d/%d, translated right: %d/%d (%.0f%%)", spotted, foreign.count, right, foreign.count, Double(right) / Double(foreign.count) * 100))
+        return Double(right) / Double(foreign.count)
+    }
 }

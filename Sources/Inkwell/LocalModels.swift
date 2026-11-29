@@ -294,7 +294,7 @@ struct LocalClient: LLMClient {
         if jsonSchema != nil { system += "\n\nReply with only the JSON object." }
         let path = path(for: purpose)
         let out = try await LlamaEngine.engine(for: path).complete(path: path, system: system, messages: messages,
-                                                        grammar: jsonSchema.map(GBNF.from), maxTokens: purpose == .complete ? 90 : purpose == .check ? 900 : 1200)
+                                                        grammar: jsonSchema.map(GBNF.from), maxTokens: purpose == .complete ? 90 : purpose == .explain ? 120 : purpose == .check ? 900 : 1200)
         // Strip any thinking block a model adds anyway.
         if let r = out.range(of: "</think>") { return String(out[r.upperBound...]) }
         return out

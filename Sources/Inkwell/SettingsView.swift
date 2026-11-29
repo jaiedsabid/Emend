@@ -342,6 +342,21 @@ struct WritingPane: View {
                     if settings.writingMemory {
                         Button("Forget everything I wrote", role: .destructive) { WritingMemory.shared.clear(); settings.objectWillChange.send() }
                     }
+                    Picker(selection: $settings.otherLanguageCode) {
+                        Text("None").tag("")
+                        Divider()
+                        ForEach(WritingLanguage.all.filter { $0.code != settings.languageCode }) { Text($0.name).tag($0.code) }
+                    } label: {
+                        Text("My other language")
+                        Text("Type a word in it mid-sentence and Inkwell offers the word in the language you're writing. Tab swaps it in.")
+                    }
+                    if settings.engine != .local {
+                        Toggle(isOn: $settings.localSuggestions) {
+                            Text("Run suggestions on a local model")
+                            Text(ModelStore.shared.installed.isEmpty ? "Download a local model in AI Engine first." : "Faster, and what you type as you go stays on your Mac. Checks and rewrites keep using your AI.")
+                        }
+                        .disabled(ModelStore.shared.installed.isEmpty)
+                    }
                     Toggle(isOn: $settings.suggestPaths) {
                         Text("Complete file paths")
                         Text("After ~/ or /, suggests the names of your files and folders.")

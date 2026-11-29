@@ -49,6 +49,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     let sug = await EvalSet.runSuggestions(path: local.path)
                     ok = ok && sug.right >= 0.8
                 }
+                do {
+                    ok = await EvalSet.runForeign(client) >= 0.8 && ok
+                }
                 LlamaEngine.shutdownAll()
                 exit(ok ? 0 : 2)
             }

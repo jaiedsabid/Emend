@@ -165,6 +165,19 @@ final class Autocomplete {
         }
         // A file path being typed: finish the name from the disk.
         if settings.suggestPaths, let rest = Self.pathCompletion(before) { return show(rest, for: before) }
+        // A word typed in the user's other language: offer it in the language being written.
+        if let other = WritingLanguage.all.first(where: { $0.code == settings.otherLanguageCode }),
+           let f = Self.foreignWord(before, main: Coordinator.shared.checker.language, other: other) {
+            let main = Coordinator.shared.checker.language
+            Task { [weak self] in
+                guard let client = try? AI.client(),
+                      let word = await Self.translateWord(f.word, sentence: before, from: other.name, to: main.name, client: client),
+                      let self, self.lastBefore == before, self.suggestion == nil else { return }
+                self.correction = (f.range, f.word, word)
+                self.show("→ " + word, for: before)
+            }
+            return
+        }
         // A misspelled word just before the cursor: offer its spelling first.
         if settings.suggestSpelling, let fix = Self.spellingFix(before) {
             correction = fix
@@ -213,7 +226,7 @@ final class Autocomplete {
     // MARK: Requesting
 
     private func request(_ before: String) {
-        guard before == lastBefore, let client = try? AI.client(), let el = element else { return }
+        guard before == lastBefore, let client = try? AI.client(for: .complete), let el = element else { return }
         requested = before
         let after: String = {
             guard let v = AX.value(el) as NSString?, (before as NSString).length <= v.length else { return "" }
@@ -520,6 +533,38 @@ final class Autocomplete {
         let fire = modifierArmed
         modifierArmed = false
         return fire
+    }
+
+    /// The word right before the cursor (followed by one space) when it is not a word in the language being written
+    /// but is one in the user's other language: "I need a cuchara " with Spanish as the other language.
+    static func foreignWord(_ before: String, main: WritingLanguage, other: WritingLanguage) -> (range: NSRange, word: String)? {
+        guard main.spellCode.prefix(2) != other.spellCode.prefix(2), before.hasSuffix(" "), !before.hasSuffix("  ") else { return nil }
+        let body = before.dropLast()
+        let word = String(body.reversed().prefix(while: { $0.isLetter }).reversed())
+        // A capital usually means a name; German nouns are the exception.
+        guard word.count >= 3, body.count > word.count, word.first?.isLowercase == true || other.spellCode.hasPrefix("de") else { return nil }
+        let checker = NSSpellChecker.shared
+        func known(_ code: String) -> Bool {
+            checker.checkSpelling(of: word, startingAt: 0, language: code, wrap: false, inSpellDocumentWithTag: 0, wordCount: nil).location == NSNotFound
+        }
+        guard !known(main.spellCode), known(other.spellCode) else { return nil }
+        let len = (word as NSString).length
+        return (NSRange(location: (String(body) as NSString).length - len, length: len), word)
+    }
+
+    /// Asks the model for the word that belongs in the sentence in place of the foreign one.
+    static func translateWord(_ word: String, sentence: String, from: String, to: String, client: LLMClient) async -> String? {
+        let system = """
+        One word in the user's sentence is in \(from); the rest is \(to). Reply with the \(to) word or short phrase that \
+        belongs in its place, in the right form for the sentence. Reply with only that, in lowercase unless it is a name: \
+        no quotes, no full stop, no explanation.
+        """
+        let user = "Sentence: \(sentence.suffix(300).trimmingCharacters(in: .whitespaces))\nWord to translate: \(word)"
+        guard let raw = try? await client.complete(system: system, messages: [.init(role: .user, text: user)], jsonSchema: nil, purpose: .explain) else { return nil }
+        var t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let nl = t.firstIndex(of: "\n") { t = String(t[..<nl]) }
+        t = t.trimmingCharacters(in: CharacterSet(charactersIn: "\"“”'. "))
+        return t.isEmpty || t.count > 40 || t.lowercased() == word.lowercased() || t.split(separator: " ").count > 3 ? nil : t
     }
 
     /// Copies the extra accept key into the values the keyboard tap reads.

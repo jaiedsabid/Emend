@@ -111,6 +111,16 @@ final class Stats: ObservableObject {
     }
 
     func dismissed() { record { $0.dismissed += 1 } }
+
+    /// A fix turned out to belong to another topic: move its count on the day it was made.
+    func moveCategory(from: FixCategory, to: FixCategory, on date: Date) {
+        let k = Self.key(date)
+        guard var d = days[k], (d.categories[from.rawValue] ?? 0) > 0 else { return }
+        d.categories[from.rawValue, default: 0] -= 1
+        d.categories[to.rawValue, default: 0] += 1
+        days[k] = d
+        scheduleSave()
+    }
     func rewrite() { record { $0.rewrites += 1 } }
 
     /// Shows the given numbers without saving them (snapshots).

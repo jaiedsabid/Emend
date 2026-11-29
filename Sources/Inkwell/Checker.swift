@@ -817,7 +817,7 @@ final class Checker: ObservableObject {
         let explainIn = WritingLanguage.all.first { $0.code == s.explainLanguageCode }?.name ?? language.name
         let raw = try? await client.complete(system: CorrectPrompt.explainSystem(languageName: explainIn),
                                              messages: [.init(role: .user, text: CorrectPrompt.explainUser(sentence: sentence, original: issue.original, replacement: issue.replacement))],
-                                             jsonSchema: nil, purpose: .check)
+                                             jsonSchema: nil, purpose: .explain)
         guard var t = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty else { return nil }
         if let nl = t.firstIndex(of: "\n") { t = String(t[..<nl]) }
         return t.trimmingCharacters(in: CharacterSet(charactersIn: "\"“” "))

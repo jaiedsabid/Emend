@@ -320,6 +320,16 @@ enum SelfTest {
             Stats.shared.preview(kept)
             check(all == 520 && month == 20, "stats: all time counts every day ever recorded")
         }
+        do {
+            let en = WritingLanguage.all.first { $0.code == "en-US" } ?? WritingLanguage.all[0]
+            if let es = WritingLanguage.all.first(where: { $0.code.hasPrefix("es") }) {
+                let f = Autocomplete.foreignWord("Could you pass me the cuchara ", main: en, other: es)
+                check(f?.word == "cuchara" && Autocomplete.foreignWord("Could you pass me the spoon ", main: en, other: es) == nil
+                      && Autocomplete.foreignWord("Could you pass me the cuchara", main: en, other: es) == nil
+                      && Autocomplete.foreignWord("Hola Pedro ", main: en, other: es) == nil, "other language: a foreign word is spotted, English words and names are not")
+            }
+            check(FixHistory.sortSchema["required"] as? [String] == ["topic"] && AIPurpose.explain.isFast && !AIPurpose.chat.isFast, "models: explanations use the fast model")
+        }
         check(Autocomplete.firstWord(of: " quick brown") == " quick" && Autocomplete.firstWord(of: "s, then") == "s,", "suggestion: first word")
         check(Autocomplete.worthSuggesting("Hello, I am writing") && !Autocomplete.worthSuggesting("Hi") && !Autocomplete.worthSuggesting("Some text here\n"), "suggestion: when to suggest")
         check(!Autocomplete.worthSuggesting("That went well. ") && !Autocomplete.worthSuggesting("That went well. We"), "suggestion: not at a new sentence")
