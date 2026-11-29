@@ -13,6 +13,7 @@ enum GrammarService {
         let quote = TextTools.quoteStart(text) ?? Int.max
         let sentences = TextTools.sentences(text).filter { $0.text.count >= 3 && $0.range.location < quote }
         var ai: [Issue] = []
+        WordDiff.language = language
 
         let tooSmall = s.engine == .local && (ModelStore.shared.model(s.localModelID).map { !$0.checksGrammar } ?? false)
         if !tooSmall, let client = try? AI.client() {
@@ -24,7 +25,7 @@ enum GrammarService {
                 for (i, sentence) in batch.enumerated() { byID[i + 1] = sentence.text }
                 let user = CheckPrompt.user(byID.sorted { $0.key < $1.key }.map { ($0.key, $0.value) })
                 guard let raw = try? await client.complete(system: system, messages: [.init(role: .user, text: user)], jsonSchema: CorrectPrompt.schema, purpose: .check),
-                      let parsed = CorrectPrompt.parse(raw, sentences: byID) else { continue }
+                      let parsed = CorrectPrompt.parse(raw, sentences: byID, spaceless: language.isSpaceless) else { continue }
                 for (i, sentence) in batch.enumerated() {
                     for l in parsed[i + 1] ?? [] {
                         ai.append(Issue(range: NSRange(location: sentence.range.location + l.location, length: l.length), kind: l.kind,

@@ -46,6 +46,8 @@ enum TextTools {
     @MainActor
     static func spelling(_ text: String, language: String, ignored: Set<String>) -> [Issue] {
         let checker = NSSpellChecker.shared
+        // No dictionary for this language: checking against another one would flag every word.
+        guard !language.isEmpty, checker.availableLanguages.contains(language) else { return [] }
         let ns = text as NSString
         var issues: [Issue] = []
         var start = 0
@@ -424,13 +426,53 @@ enum CorrectPrompt {
     }
 
     /// Parses the reply into fixes per sentence. Sentences the model left out count as correct.
-    static func parse(_ raw: String, sentences: [Int: String]) -> [Int: [LocalIssue]]? {
+    static func parse(_ raw: String, sentences: [Int: String], spaceless: Bool = false) -> [Int: [LocalIssue]]? {
         guard let data = extractJSONObject(raw), let reply = try? JSONDecoder().decode(Reply.self, from: data) else { return nil }
         var out: [Int: [LocalIssue]] = [:]
         for id in sentences.keys { out[id] = [] }
         for item in reply.sentences {
             guard let original = sentences[item.id] else { continue }
-            out[item.id] = issues(from: original, to: item.text)
+            out[item.id] = spaceless ? spacelessIssues(from: original, to: item.text) : issues(from: original, to: item.text)
+        }
+        return out
+    }
+
+    /// For languages written without spaces (Chinese, Japanese, Thai): the changed runs of characters, found with a
+    /// character-by-character comparison. Rejects the reply when too much changed to be a correction.
+    static func spacelessIssues(from original: String, to correctedRaw: String) -> [LocalIssue] {
+        var corrected = correctedRaw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let enders = "。！？.!?"
+        if let end = original.last, let cEnd = corrected.last {
+            if !enders.contains(end), enders.contains(cEnd) { corrected = String(corrected.dropLast()) }
+            else if enders.contains(end), !enders.contains(cEnd) { corrected.append(end) }
+        }
+        guard !corrected.isEmpty, corrected != original else { return [] }
+        let a = Array(original), b = Array(corrected)
+        guard a.count * b.count < 250_000 else { return [] }
+        var dp = Array(repeating: Array(repeating: 0, count: b.count + 1), count: a.count + 1)
+        for i in stride(from: a.count - 1, through: 0, by: -1) {
+            for j in stride(from: b.count - 1, through: 0, by: -1) {
+                dp[i][j] = a[i] == b[j] ? dp[i + 1][j + 1] + 1 : max(dp[i + 1][j], dp[i][j + 1])
+            }
+        }
+        if 1 - Double(dp[0][0]) / Double(max(a.count, b.count, 1)) > 0.4 { return [] }
+        var out: [LocalIssue] = []
+        var i = 0, j = 0
+        while i < a.count || j < b.count {
+            if i < a.count, j < b.count, a[i] == b[j] { i += 1; j += 1; continue }
+            var si = i
+            let sj = j
+            while (i < a.count || j < b.count) && !(i < a.count && j < b.count && a[i] == b[j]) {
+                if j < b.count && (i >= a.count || dp[i][j + 1] >= dp[i + 1][j]) { j += 1 } else { i += 1 }
+            }
+            var added = String(b[sj..<j])
+            // A pure insertion needs something to replace: take the character before it (or after, at the start).
+            if i == si {
+                if si > 0 { si -= 1; added = String(a[si]) + added } else if i < a.count { added += String(a[i]); i += 1; j += 1 } else { continue }
+            }
+            let before = String(a[0..<si]), old = String(a[si..<i])
+            out.append(LocalIssue(location: (before as NSString).length, length: (old as NSString).length, kind: .grammar,
+                                  original: old, replacement: added, explanation: ""))
         }
         return out
     }
@@ -528,13 +570,24 @@ enum CorrectPrompt {
         // Longer changes: they share a word ("to" → "to the", "am living" → "have been living"), or only small
         // grammar words move ("would have" → "had").
         if !Set(a).intersection(b).isEmpty || (a + b).allSatisfy(functionWords.contains) { return .grammar }
+        // Other languages: no word lists, so small words stand in for grammar words ("har gått" → "gick").
+        if !isEnglish, (a + b).allSatisfy({ $0.count <= 5 }) { return .grammar }
         // Paired words that are each a form of the other ("informations are" → "information is" is split before this).
         return nil
     }
 
     /// Two single words where one can be a correction of the other: forms of one word, look-alikes, or small grammar
     /// words (prepositions, articles, helpers). Not two unrelated content words.
+    /// The word lists below are English. Other languages get a rule that needs no list.
+    static var isEnglish: Bool { WordDiff.language.map { $0.code.hasPrefix("en") } ?? true }
+
     static func related(_ x: String, _ y: String) -> Bool {
+        if !isEnglish {
+            // Grammar words and verb forms are short or start alike ("habe" → "bin", "tiene" → "tengo", "idzie" → "idę");
+            // a swap of two long, unlike words is a synonym, not a correction.
+            if WordDiff.sameRoot(x, y) || x.first == y.first || min(x.count, y.count) <= 4 { return true }
+            return CheckPrompt.editDistance(x, y) <= max(2, max(x.count, y.count) / 3)
+        }
         if functionWords.contains(x), functionWords.contains(y) { return true }
         if irregular.contains(where: { $0.contains(x) && $0.contains(y) }) { return true }
         if WordDiff.sameRoot(x, y) { return true }
@@ -608,10 +661,17 @@ enum WordDiff {
         return out
     }
 
+    /// The language being checked, so "is this a real word?" asks the right dictionary. Set by the checker.
+    nonisolated(unsafe) static var language: WritingLanguage?
+
     static func isWord(_ w: String) -> Bool {
         let core = w.trimmingCharacters(in: .punctuationCharacters)
         guard !core.isEmpty else { return false }
-        return NSSpellChecker.shared.checkSpelling(of: core, startingAt: 0).location == NSNotFound
+        guard let language else { return NSSpellChecker.shared.checkSpelling(of: core, startingAt: 0).location == NSNotFound }
+        // Without a dictionary nothing can be called misspelled.
+        guard language.hasDictionary else { return true }
+        return NSSpellChecker.shared.checkSpelling(of: core, startingAt: 0, language: language.spellCode, wrap: false,
+                                                   inSpellDocumentWithTag: 0, wordCount: nil).location == NSNotFound
     }
 
     /// Same dictionary root ("are"/"is" → be, "has"/"have" → have), or an article swap (a/an/the).
@@ -861,6 +921,7 @@ final class Checker: ObservableObject {
     }
 
     func recompute() {
+        WordDiff.language = language
         let quote = TextTools.quoteStart(text) ?? Int.max
         let sentences = TextTools.sentences(text).filter { $0.range.location < quote }
         var ai: [Issue] = []
@@ -994,6 +1055,8 @@ final class Checker: ObservableObject {
         requesting = true
         status = .checking
         let system = style ? CheckPrompt.system(options) : CorrectPrompt.system(languageName: language.name, dictionary: s.dictionary, preferences: s.customInstructions)
+        let spaceless = language.isSpaceless
+        WordDiff.language = language
         let user = CheckPrompt.user(byID.sorted { $0.key < $1.key }.map { ($0.key, $0.value) })
         let schema = style ? CheckPrompt.schema : CorrectPrompt.schema
 
@@ -1003,7 +1066,7 @@ final class Checker: ObservableObject {
             do {
                 let raw = try await client.complete(system: system, messages: [.init(role: .user, text: user)], jsonSchema: schema, purpose: .check)
                 result = style ? CheckPrompt.parse(raw, sentences: byID)?.mapValues { $0.filter(\.kind.isSentenceLevel) }
-                               : CorrectPrompt.parse(raw, sentences: byID)
+                               : CorrectPrompt.parse(raw, sentences: byID, spaceless: spaceless)
                 if result == nil {
                     failure = AIError.badResponse.localizedDescription
                     Log.write("unreadable AI reply (\(raw.count) chars, starts \(raw.prefix(1) == "{" ? "with {" : "without {"))", key: "ai")

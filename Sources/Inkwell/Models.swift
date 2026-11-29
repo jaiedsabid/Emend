@@ -110,8 +110,13 @@ enum Strictness: String, CaseIterable, Codable, Identifiable {
 struct WritingLanguage: Hashable, Identifiable {
     let code: String        // BCP-47, sent to the AI
     let name: String
-    let spellCode: String   // NSSpellChecker language
+    let spellCode: String   // NSSpellChecker language; empty when macOS has no dictionary for it
     var id: String { code }
+
+    /// True when macOS can spell-check this language.
+    var hasDictionary: Bool { !spellCode.isEmpty && NSSpellChecker.shared.availableLanguages.contains(spellCode) }
+    /// Written without spaces between words (Chinese, Japanese, Thai): changes are found character by character.
+    var isSpaceless: Bool { ["zh", "yu", "ja", "th"].contains(String(code.prefix(2))) }
 
     static let all: [WritingLanguage] = [
         .init(code: "en-US", name: "English (US)", spellCode: "en"),
@@ -119,20 +124,64 @@ struct WritingLanguage: Hashable, Identifiable {
         .init(code: "en-AU", name: "English (Australia)", spellCode: "en_AU"),
         .init(code: "en-CA", name: "English (Canada)", spellCode: "en_CA"),
         .init(code: "en-IN", name: "English (India)", spellCode: "en_IN"),
-        .init(code: "es", name: "Spanish", spellCode: "es"),
-        .init(code: "fr", name: "French", spellCode: "fr"),
-        .init(code: "de", name: "German", spellCode: "de"),
-        .init(code: "it", name: "Italian", spellCode: "it"),
+        .init(code: "en-NZ", name: "English (New Zealand)", spellCode: "en_NZ"),
+        .init(code: "en-ZA", name: "English (South Africa)", spellCode: "en_ZA"),
+        .init(code: "en-SG", name: "English (Singapore)", spellCode: "en_SG"),
+        .init(code: "en-IE", name: "English (Ireland)", spellCode: "en_GB"),
+        .init(code: "es", name: "Spanish (Spain)", spellCode: "es"),
+        .init(code: "es-MX", name: "Spanish (Mexico)", spellCode: "es"),
+        .init(code: "es-AR", name: "Spanish (Argentina)", spellCode: "es"),
+        .init(code: "es-CO", name: "Spanish (Colombia)", spellCode: "es"),
+        .init(code: "es-US", name: "Spanish (United States)", spellCode: "es"),
+        .init(code: "fr", name: "French (France)", spellCode: "fr"),
+        .init(code: "fr-CA", name: "French (Canada)", spellCode: "fr"),
+        .init(code: "fr-CH", name: "French (Switzerland)", spellCode: "fr"),
+        .init(code: "fr-BE", name: "French (Belgium)", spellCode: "fr"),
+        .init(code: "de", name: "German (Germany)", spellCode: "de"),
+        .init(code: "de-AT", name: "German (Austria)", spellCode: "de"),
+        .init(code: "de-CH", name: "German (Switzerland)", spellCode: "de"),
+        .init(code: "it", name: "Italian (Italy)", spellCode: "it"),
+        .init(code: "it-CH", name: "Italian (Switzerland)", spellCode: "it"),
         .init(code: "pt-BR", name: "Portuguese (Brazil)", spellCode: "pt_BR"),
         .init(code: "pt-PT", name: "Portuguese (Portugal)", spellCode: "pt_PT"),
         .init(code: "nl", name: "Dutch", spellCode: "nl"),
         .init(code: "sv", name: "Swedish", spellCode: "sv"),
         .init(code: "da", name: "Danish", spellCode: "da"),
-        .init(code: "nb", name: "Norwegian", spellCode: "nb"),
+        .init(code: "nb", name: "Norwegian (Bokmål)", spellCode: "nb"),
+        .init(code: "nn", name: "Norwegian (Nynorsk)", spellCode: "nn"),
         .init(code: "fi", name: "Finnish", spellCode: "fi"),
+        .init(code: "is", name: "Icelandic", spellCode: "is"),
+        .init(code: "ga", name: "Irish", spellCode: "ga"),
         .init(code: "pl", name: "Polish", spellCode: "pl"),
-        .init(code: "tr", name: "Turkish", spellCode: "tr"),
+        .init(code: "cs", name: "Czech", spellCode: "cs"),
+        .init(code: "sk", name: "Slovak", spellCode: ""),
+        .init(code: "hu", name: "Hungarian", spellCode: "hu"),
+        .init(code: "ro", name: "Romanian", spellCode: "ro"),
+        .init(code: "bg", name: "Bulgarian", spellCode: "bg"),
+        .init(code: "hr", name: "Croatian", spellCode: ""),
+        .init(code: "sl", name: "Slovenian", spellCode: "sl"),
+        .init(code: "lt", name: "Lithuanian", spellCode: "lt"),
+        .init(code: "el", name: "Greek", spellCode: "el"),
         .init(code: "ru", name: "Russian", spellCode: "ru"),
+        .init(code: "uk", name: "Ukrainian", spellCode: "uk"),
+        .init(code: "tr", name: "Turkish", spellCode: "tr"),
+        .init(code: "ar", name: "Arabic", spellCode: "ar"),
+        .init(code: "he", name: "Hebrew", spellCode: "he"),
+        .init(code: "hi", name: "Hindi", spellCode: "hi"),
+        .init(code: "pa", name: "Punjabi", spellCode: "pa"),
+        .init(code: "te", name: "Telugu", spellCode: "te"),
+        .init(code: "id", name: "Indonesian", spellCode: "id"),
+        .init(code: "ms", name: "Malay", spellCode: ""),
+        .init(code: "vi", name: "Vietnamese", spellCode: "vi"),
+        .init(code: "th", name: "Thai", spellCode: ""),
+        .init(code: "zh-Hans", name: "Chinese (Simplified)", spellCode: ""),
+        .init(code: "zh-Hant", name: "Chinese (Traditional)", spellCode: ""),
+        .init(code: "zh-TW", name: "Chinese (Taiwan)", spellCode: ""),
+        .init(code: "zh-HK", name: "Chinese (Hong Kong)", spellCode: ""),
+        .init(code: "yue", name: "Cantonese", spellCode: ""),
+        .init(code: "ja", name: "Japanese", spellCode: ""),
+        .init(code: "ko", name: "Korean", spellCode: "ko"),
+        .init(code: "ca", name: "Catalan", spellCode: ""),
     ]
 
     static func find(_ code: String) -> WritingLanguage { all.first { $0.code == code } ?? all[0] }

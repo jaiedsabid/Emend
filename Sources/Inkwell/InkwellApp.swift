@@ -51,6 +51,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 do {
                     ok = await EvalSet.runForeign(client) >= 0.8 && ok
+                    // Reported, not required: small models are weaker outside English.
+                    _ = await EvalSet.runMultilingual(client)
                 }
                 LlamaEngine.shutdownAll()
                 exit(ok ? 0 : 2)

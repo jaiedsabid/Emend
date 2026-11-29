@@ -333,6 +333,17 @@ enum SelfTest {
         check(FieldButtonController.origin(for: CGRect(x: 100, y: 200, width: 600, height: 300)) == CGPoint(x: 668, y: 205)
               && FieldButtonController.origin(for: CGRect(x: 0, y: 0, width: 120, height: 300)) == nil
               && FieldButtonController.origin(for: CGRect(x: 0, y: 0, width: 600, height: 22)) == nil, "button: sits in the field's corner, not in fields too small for it")
+        do {
+            let codes = WritingLanguage.all.map(\.code)
+            check(Set(codes).count == codes.count && codes.count >= 60 && Set(codes.map { String($0.split(separator: "-")[0]) }).count >= 36
+                  && WritingLanguage.all.contains { $0.code == "de-CH" } && WritingLanguage.all.contains { $0.code == "es" }, "languages: 36 or more, with regional types, old codes kept")
+            let ja = CorrectPrompt.spacelessIssues(from: "私は昨日学校に行きます。", to: "私は昨日学校に行きました。")
+            check(EvalSet.apply(ja, to: "私は昨日学校に行きます。") == "私は昨日学校に行きました。" && !ja.isEmpty
+                  && CorrectPrompt.spacelessIssues(from: "谢谢你的帮助。", to: "谢谢你的帮助。").isEmpty
+                  && CorrectPrompt.spacelessIssues(from: "我昨天去学校了了。", to: "今天天气非常好我们出去玩吧。").isEmpty, "languages: Chinese and Japanese changes are found by character")
+            check(TextTools.spelling("Dobrý deň, ako sa máte?", language: "", ignored: []).isEmpty
+                  && WritingLanguage.all.first { $0.code == "zh-Hans" }?.isSpaceless == true && WritingLanguage.all.first { $0.code == "de" }?.isSpaceless == false, "languages: no dictionary means no spelling flags")
+        }
         check(Autocomplete.firstWord(of: " quick brown") == " quick" && Autocomplete.firstWord(of: "s, then") == "s,", "suggestion: first word")
         check(Autocomplete.worthSuggesting("Hello, I am writing") && !Autocomplete.worthSuggesting("Hi") && !Autocomplete.worthSuggesting("Some text here\n"), "suggestion: when to suggest")
         check(!Autocomplete.worthSuggesting("That went well. ") && !Autocomplete.worthSuggesting("That went well. We"), "suggestion: not at a new sentence")

@@ -245,4 +245,44 @@ enum EvalSet {
         print(String(format: "Foreign words spotted: %d/%d, translated right: %d/%d (%.0f%%)", spotted, foreign.count, right, foreign.count, Double(right) / Double(foreign.count) * 100))
         return Double(right) / Double(foreign.count)
     }
+
+    /// Sentences in other languages: one with a mistake (and its accepted fixes) and one that is correct, per language.
+    static let multilingual: [(code: String, wrong: String, right: [String], correct: String)] = [
+        ("de", "Ich habe gestern ins Kino gegangen.", ["Ich bin gestern ins Kino gegangen."], "Wir treffen uns morgen um zehn Uhr."),
+        ("de", "Er hat mir das Buch gegebt.", ["Er hat mir das Buch gegeben."], "Vielen Dank für Ihre Hilfe."),
+        ("fr", "Je suis allé au magasin et j'ai acheter du pain.", ["Je suis allé au magasin et j'ai acheté du pain."], "Merci beaucoup pour votre aide."),
+        ("fr", "Elle a manger une pomme.", ["Elle a mangé une pomme."], "Nous partons demain matin."),
+        ("es", "Yo tiene dos hermanos.", ["Yo tengo dos hermanos."], "Muchas gracias por tu ayuda."),
+        ("es", "Ellos fue al mercado ayer.", ["Ellos fueron al mercado ayer."], "Nos vemos mañana por la tarde."),
+        ("it", "Io ha un cane.", ["Io ho un cane."], "Grazie mille per il tuo aiuto."),
+        ("pt-BR", "Eu vai ao mercado amanhã.", ["Eu vou ao mercado amanhã."], "Muito obrigado pela sua ajuda."),
+        ("nl", "Ik heb gisteren naar de winkel gegaan.", ["Ik ben gisteren naar de winkel gegaan."], "Bedankt voor je hulp."),
+        ("sv", "Jag har gått till affären igår.", ["Jag gick till affären igår."], "Tack så mycket för hjälpen."),
+        ("pl", "Ja idzie do sklepu.", ["Ja idę do sklepu.", "Idę do sklepu."], "Dziękuję bardzo za pomoc."),
+        ("ja", "私は昨日学校に行きます。", ["私は昨日学校に行きました。"], "明日は十時に会いましょう。"),
+        ("zh-Hans", "我昨天去学校了了。", ["我昨天去学校了。"], "谢谢你的帮助。"),
+        ("ko", "나는 어제 학교에 갑니다.", ["나는 어제 학교에 갔습니다.", "나는 어제 학교에 갔어요."], "도와주셔서 감사합니다."),
+    ]
+
+    /// Scores the grammar pass in other languages, with that language's name in the prompt and its way of finding changes.
+    @MainActor
+    static func runMultilingual(_ client: LLMClient) async -> (fixed: Double, kept: Double) {
+        var fixed = 0, kept = 0
+        for c in multilingual {
+            guard let lang = WritingLanguage.all.first(where: { $0.code == c.code }) else { continue }
+            WordDiff.language = lang
+            let byID = [1: c.wrong, 2: c.correct]
+            let user = CheckPrompt.user([(1, c.wrong), (2, c.correct)])
+            let raw = (try? await client.complete(system: CorrectPrompt.system(languageName: lang.name), messages: [.init(role: .user, text: user)],
+                                                  jsonSchema: CorrectPrompt.schema, purpose: .check)) ?? ""
+            let parsed = CorrectPrompt.parse(raw, sentences: byID, spaceless: lang.isSpaceless) ?? [:]
+            let out = normal(apply(parsed[1] ?? [], to: c.wrong))
+            if c.right.map(normal).contains(out) { fixed += 1 } else { print("  miss (\(lang.name))  \(c.wrong) → \(out)") }
+            if (parsed[2] ?? []).isEmpty { kept += 1 } else { print("  WRONG FLAG (\(lang.name))  \(c.correct) → \(apply(parsed[2] ?? [], to: c.correct))") }
+        }
+        WordDiff.language = nil
+        let n = Double(multilingual.count)
+        print(String(format: "Other languages: mistakes fixed %d/%d (%.0f%%), correct sentences kept %d/%d (%.0f%%)", fixed, multilingual.count, Double(fixed) / n * 100, kept, multilingual.count, Double(kept) / n * 100))
+        return (Double(fixed) / n, Double(kept) / n)
+    }
 }

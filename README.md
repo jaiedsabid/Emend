@@ -57,7 +57,7 @@ Select text in any app and press **⌥ Space** (you can change the shortcut). As
 </p>
 
 - One-click actions: **Fix grammar**, **Shorter**, **Longer**, **Simpler**, **Friendlier**, **Professional**, **Confident**.
-- **Translate** into any of 19 languages, or **Draft a reply** to a message you selected.
+- **Translate** into any of 41 languages, or **Draft a reply** to a message you selected.
 - **Alternatives** for a selected word or short phrase: pick another way to say it.
 - **Refresh** for a different version, **Discard** to close without changes.
 - Save your own prompts as chips, give every app or each app standing instructions, and have a result read aloud.
@@ -82,7 +82,7 @@ A few apps don't let Inkwell read or change their text in place. Press **⌃⌥ 
 
 ## Tones and languages
 
-Pick a default tone (Natural, Casual, Professional, Friendly, Confident, Academic or Concise), make your own like *"Warm but brief"*, and set a different tone for each app: casual in Slack, professional in Mail. Inkwell checks 19 languages and can detect the one you're writing in.
+Pick a default tone (Natural, Casual, Professional, Friendly, Confident, Academic or Concise), make your own like *"Warm but brief"*, and set a different tone for each app: casual in Slack, professional in Mail. Inkwell checks 41 languages in 63 regional varieties (Swiss German, Canadian French, Mexican Spanish and more) and can detect the one you're writing in. Spelling is checked where macOS has a dictionary; grammar is checked by your AI in all of them, most accurately in English.
 
 <p align="center">
   <a href="images/settings-writing.png"><img src="images/settings-writing.png" alt="Writing settings with language detection and tone choices" width="100%"></a>
