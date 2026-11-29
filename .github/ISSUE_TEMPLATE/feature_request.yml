@@ -1,5 +1,5 @@
 name: Feature request
-description: Suggest something Inkwell could do
+description: Suggest something Emend could do
 labels: [enhancement]
 body:
   - type: markdown
@@ -15,7 +15,7 @@ body:
   - type: textarea
     id: idea
     attributes:
-      label: What would you like Inkwell to do?
+      label: What would you like Emend to do?
       description: The change you have in mind, and any alternatives you tried.
     validations:
       required: true

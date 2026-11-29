@@ -81,7 +81,7 @@ struct OnboardingView: View {
 
     private var welcome: some View {
         VStack(spacing: 26) {
-            hero("app", "Write better, everywhere", "Inkwell checks your writing in every app: browsers, Slack, Mail, Notes and more.")
+            hero("app", "Write better, everywhere", "Emend checks your writing in every app: browsers, Slack, Mail, Notes and more.")
             VStack(alignment: .leading, spacing: 14) {
                 Feature(symbol: "scribble", color: Theme.red, title: "Fix mistakes as you type", detail: "Red lines mark mistakes. Hover to see the fix, click to apply.")
                 Feature(symbol: "text.line.first.and.arrowtriangle.forward", color: Theme.blue, title: "Clearer sentences", detail: "Blue lines suggest a better way to say a whole sentence.")
@@ -94,11 +94,11 @@ struct OnboardingView: View {
 
     private var permission: some View {
         VStack(spacing: 22) {
-            hero("lock.shield", "Allow Inkwell to see what you type",
-                 "macOS asks for Accessibility access. Inkwell uses it only to read the text field you're typing in and to apply fixes you accept.")
+            hero("lock.shield", "Allow Emend to see what you type",
+                 "macOS asks for Accessibility access. Emend uses it only to read the text field you're typing in and to apply fixes you accept.")
             VStack(alignment: .leading, spacing: 10) {
                 Label("Password fields are never read", systemImage: "checkmark.shield")
-                Label("You can turn Inkwell off for any app", systemImage: "checkmark.shield")
+                Label("You can turn Emend off for any app", systemImage: "checkmark.shield")
             }
             .foregroundStyle(.secondary)
             if trusted {
@@ -107,7 +107,7 @@ struct OnboardingView: View {
                 VStack(spacing: 8) {
                     Button("Open System Settings") { AX.requestTrust(); AX.openAccessibilitySettings() }
                         .buttonStyle(.borderedProminent).tint(Theme.accent).controlSize(.large)
-                    Text("Turn on Inkwell in the list, then come back here.").font(.caption).foregroundStyle(.secondary)
+                    Text("Turn on Emend in the list, then come back here.").font(.caption).foregroundStyle(.secondary)
                     PermissionHelp()
                 }
             }
@@ -179,12 +179,12 @@ struct OnboardingView: View {
 
     private var done: some View {
         VStack(spacing: 24) {
-            hero("checkmark", "You're all set", "Inkwell lives in your menu bar. Click into any text field and start typing.")
+            hero("checkmark", "You're all set", "Emend lives in your menu bar. Click into any text field and start typing.")
             VStack(alignment: .leading, spacing: 14) {
                 Feature(symbol: "cursorarrow.rays", color: Theme.red, title: "Hover a line", detail: "See the fix and click Accept.")
                 Feature(symbol: "keyboard", color: Theme.purple, title: "Press \(settings.hotkey.label)", detail: "With text selected, to rewrite it. With nothing selected, to write something new.")
                 Feature(symbol: "text.append", color: Theme.accentNS, title: "Press Tab", detail: "To accept a gray suggestion. Esc hides it.")
-                Feature(symbol: "menubar.arrow.up.rectangle", color: Theme.blue, title: "Menu bar icon", detail: "Turn Inkwell on or off, pause it, and change tone or language.")
+                Feature(symbol: "menubar.arrow.up.rectangle", color: Theme.blue, title: "Menu bar icon", detail: "Turn Emend on or off, pause it, and change tone or language.")
             }
             .frame(maxWidth: 420)
             VStack(spacing: 10) {
@@ -197,7 +197,7 @@ struct OnboardingView: View {
                         ShortcutRecorder(shortcut: $settings.hotkey)
                     }
                 }
-                Toggle("Open Inkwell when I log in", isOn: Binding(get: { settings.launchAtLogin }, set: { settings.launchAtLogin = $0 }))
+                Toggle("Open Emend when I log in", isOn: Binding(get: { settings.launchAtLogin }, set: { settings.launchAtLogin = $0 }))
                     .toggleStyle(.checkbox)
             }
             .frame(maxWidth: 460)
@@ -263,13 +263,13 @@ struct PermissionHelp: View {
                 .buttonStyle(.link).font(.caption)
             if open {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("macOS can keep an old entry from an earlier copy of Inkwell, so the switch looks on but doesn't apply to this copy.")
+                    Text("macOS can keep an old entry from an earlier copy of Emend, so the switch looks on but doesn't apply to this copy.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    Text("1. Click Reset, then turn Inkwell on again in the list.\n2. Still no? Click Restart Inkwell.")
+                    Text("1. Click Reset, then turn Emend on again in the list.\n2. Still no? Click Restart Emend.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     HStack {
                         Button("Reset permission") { AX.resetPermission() }
-                        Button("Restart Inkwell") { AX.relaunch() }
+                        Button("Restart Emend") { AX.relaunch() }
                     }
                     .controlSize(.small)
                 }

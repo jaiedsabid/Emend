@@ -74,7 +74,7 @@ final class Coordinator: ObservableObject {
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             MainActor.assumeIsolated {
                 if let app, AX.isTrusted { AX.prepare(app: app) }
-                // Opening the card's own menu can bring Inkwell forward; that isn't leaving the card.
+                // Opening the card's own menu can bring Emend forward; that isn't leaving the card.
                 if app?.processIdentifier != ProcessInfo.processInfo.processIdentifier { self?.card.hide() }
             }
         }
@@ -119,7 +119,10 @@ final class Coordinator: ObservableObject {
         if let g = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged], handler: handler) { monitors.append(g) }
         if let l = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved], handler: { handler($0); return $0 }) { monitors.append(l) }
         if let k = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown], handler: { [weak self] _ in
-            MainActor.assumeIsolated { if self?.card.menuOpen == false { self?.card.hide() } }
+            MainActor.assumeIsolated {
+                if self?.card.menuOpen == false { self?.card.hide() }
+                SynonymController.shared.hide(byUser: true)     // typing or Esc closes the synonyms
+            }
         }) { monitors.append(k) }
     }
 
@@ -198,6 +201,7 @@ final class Coordinator: ObservableObject {
         }
         if settings.noSuggestionApps.contains(front.bundleIdentifier ?? "") { Autocomplete.shared.dismiss(reset: true) }
         else { Autocomplete.shared.update(element: el, value: value, selection: AX.selectedRange(el)) }
+        SynonymController.shared.update(element: el, value: value, selection: AX.selectedRange(el))
         FieldButtonController.shared.update(field: AX.frame(el)?.flippedToCocoa, bundleID: front.bundleIdentifier)
         // Positions move when the field scrolls or the window moves, so re-measure regularly.
         if checker.issues.count <= 30 || tickCount % 4 == 0 { layout() }
@@ -214,6 +218,7 @@ final class Coordinator: ObservableObject {
 
     private func stopChecking() {
         FieldButtonController.shared.hide()
+        SynonymController.shared.hide()
         // Leaving a field: what was written there can teach the writing memory (only if the user turned it on).
         if let written = lastValue { WritingMemory.shared.learn(written, bundleID: frontApp?.bundleIdentifier, host: host) }
         Autocomplete.shared.dismiss(reset: true)
@@ -348,6 +353,8 @@ final class Coordinator: ObservableObject {
 
     private func mouseMoved(_ p: CGPoint) {
         if card.contains(p) { card.cancelHide(); return }
+        // The pointer is on the synonym card: an underline that happens to lie under it isn't being hovered.
+        if SynonymController.shared.contains(p) { hoverCandidate = nil; hoverWork?.cancel(); return }
         if let seg = overlay.hit(p) {
             overlay.hoveredID = seg.issueID
             if card.currentID == seg.issueID { card.cancelHide(); return }
@@ -360,7 +367,7 @@ final class Coordinator: ObservableObject {
             return
         }
         if overlay.badgeHit(p), let b = overlay.badge {
-            if !card.isVisible { prepareCard(); card.show(checker.issues, anchor: b.rect) }
+            if !card.isVisible { prepareCard(); SynonymController.shared.hide(byUser: true); card.show(checker.issues, anchor: b.rect) }
             card.cancelHide()
             return
         }
@@ -370,12 +377,21 @@ final class Coordinator: ObservableObject {
         card.scheduleHide()
     }
 
+    /// Closes the fix card, for when another card takes its place.
+    func hideSuggestionCard() {
+        hoverCandidate = nil
+        hoverWork?.cancel()
+        card.hide()
+    }
+
     private func showCard(for id: String) {
         let issues = checker.issues
         guard let idx = issues.firstIndex(where: { $0.id == id }) else { return }
         let anchor = overlay.segments.filter { $0.issueID == id }.map(\.rect).reduce(CGRect.null) { $0.union($1) }
         guard !anchor.isNull else { return }
         prepareCard()
+        // One card at a time: hovering a mistake closes the synonyms (until another word is selected).
+        SynonymController.shared.hide(byUser: true)
         // The card shows the whole sentence with all of its fixes; the hovered one is selected.
         let group = checker.sentenceFixes(for: issues[idx])
         card.model.sentence = group.sentence

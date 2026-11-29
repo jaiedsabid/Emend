@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// A small Inkwell button at the bottom-right corner of the field being typed in: a way to rewrite, translate or open
+/// A small Emend button at the bottom-right corner of the field being typed in: a way to rewrite, translate or open
 /// the editor without knowing a shortcut. Off by default, because it sits on top of another app's content.
 @MainActor
 final class FieldButtonController {
@@ -54,7 +54,7 @@ struct FieldButtonView: View {
             } label: { Label("Translate", systemImage: "globe") }
             Button { EditorController.shared.open() } label: { Label("Open the editor", systemImage: "square.and.pencil") }
             Divider()
-            Button("Pause Inkwell for 1 hour") { settings.pause(for: 3600) }
+            Button("Pause Emend for 1 hour") { settings.pause(for: 3600) }
             Button("Hide this button in \(Coordinator.shared.frontApp?.localizedName ?? "this app")") {
                 if let id = Coordinator.shared.frontApp?.bundleIdentifier { settings.noFieldButtonApps.insert(id) }
                 FieldButtonController.shared.hide()
@@ -66,8 +66,8 @@ struct FieldButtonView: View {
                 .overlay(Circle().strokeBorder(.white.opacity(0.25)))
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-        .help("Inkwell")
-        .accessibilityLabel("Inkwell actions")
+        .help("Emend")
+        .accessibilityLabel("Emend actions")
     }
 
     /// Opens the Improve panel on the selection and asks for the translation straight away.

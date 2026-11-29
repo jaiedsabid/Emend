@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 
-/// A GGUF model on Hugging Face that Inkwell can download and run.
+/// A GGUF model on Hugging Face that Emend can download and run.
 struct LocalModel: Codable, Identifiable, Equatable {
     var id: String
     var name: String
@@ -90,7 +90,7 @@ enum MacInfo {
     }
 }
 
-/// Downloads, verifies and deletes local models. Files live in ~/Library/Application Support/Inkwell/Models.
+/// Downloads, verifies and deletes local models. Files live in ~/Library/Application Support/Emend/Models.
 @MainActor
 final class ModelStore: ObservableObject {
     static let shared = ModelStore()
@@ -104,8 +104,7 @@ final class ModelStore: ObservableObject {
     private var tasks: [String: Download] = [:]
 
     init() {
-        dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Inkwell/Models", isDirectory: true)
+        dir = AppFolder.support.appendingPathComponent("Models", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         refresh()
     }

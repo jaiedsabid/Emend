@@ -26,7 +26,7 @@ enum AIError: LocalizedError {
         case .onDeviceUnavailable(let why): "On-device AI isn't available: \(why)"
         case .http(let code, let msg): "The AI service returned an error (\(code)). \(msg)"
         case .refused: "The AI declined this request."
-        case .badResponse: "The AI sent a reply Inkwell couldn't read."
+        case .badResponse: "The AI sent a reply Emend couldn't read."
         case .cancelled: "Cancelled."
         }
     }
@@ -292,7 +292,7 @@ struct OnDeviceClient: LLMClient {
         return response.content
     }
 
-    /// Converts the small JSON Schema subset Inkwell uses (object, array, string with enum, integer) to a runtime schema.
+    /// Converts the small JSON Schema subset Emend uses (object, array, string with enum, integer) to a runtime schema.
     static func dynamic(_ s: [String: Any], name: String) -> DynamicGenerationSchema {
         switch s["type"] as? String {
         case "object":
@@ -348,7 +348,7 @@ enum AI {
             case .gemini: return GeminiClient(key: key, checkModel: s.checkModel, chatModel: s.chatModel)
             case .openrouter:
                 return OpenAIClient(baseURL: "https://openrouter.ai/api/v1", key: key, checkModel: s.checkModel, chatModel: s.chatModel,
-                                    extraHeaders: ["X-Title": "Inkwell"])
+                                    extraHeaders: ["X-Title": "Emend"])
             case .ollama: throw AIError.noKey   // handled above
             }
         }

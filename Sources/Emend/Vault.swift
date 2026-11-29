@@ -25,9 +25,7 @@ enum Vault {
     }()
 
     static func url(_ name: String) -> URL {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Inkwell")
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir.appendingPathComponent(name)
+        AppFolder.support.appendingPathComponent(name)
     }
 
     static func save<T: Encodable>(_ value: T, to name: String) {

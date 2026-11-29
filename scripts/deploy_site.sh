@@ -1,5 +1,5 @@
 #!/bin/bash
-# Publishes site/ (the website) to the gh-pages branch, which GitHub Pages serves at https://jaiedsabid.github.io/Inkwell/.
+# Publishes site/ (the website) to the gh-pages branch, which GitHub Pages serves at https://jaiedsabid.github.io/Emend/.
 #
 #   scripts/deploy_site.sh           commit site/ to gh-pages and push it
 #   scripts/deploy_site.sh --local   only update the local gh-pages branch

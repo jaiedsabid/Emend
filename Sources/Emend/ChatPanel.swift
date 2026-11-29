@@ -51,7 +51,7 @@ final class ChatModel: ObservableObject {
         }.filter { !$0.isEmpty && $0.count < 80 && seen.insert($0.lowercased()).inserted }.prefix(8).map { $0 }
     }
 
-    /// Accept copies instead of replacing: for replies, and text Inkwell can't edit.
+    /// Accept copies instead of replacing: for replies, and text Emend can't edit.
     var acceptCopies: Bool { turns.contains(where: \.isReply) || (!isWriteMode && !sourceEditable) }
     var isWriteMode: Bool { source.isEmpty }
     private var task: Task<Void, Never>?
@@ -117,7 +117,7 @@ enum ChatPrompt {
             ? "The user wants new text written, which will be inserted where their cursor is."
             : "The user selected some text and tells you how to change it."
         return """
-        You are Inkwell, a writing assistant built into a Mac app. \(task)
+        You are Emend, a writing assistant built into a Mac app. \(task)
 
         Reply with only the finished text: no intro, no quotes around it, no explanation, no markdown unless the original uses it. \
         Keep the original language (the user's main language is \(language)) unless they ask for a translation. \
@@ -201,7 +201,7 @@ struct ChatView: View {
     private var header: some View {
         HStack(spacing: 8) {
             BrandGlyph(size: 16).foregroundStyle(Theme.accent)
-            Text(model.isWriteMode ? "Write with Inkwell" : "Improve with Inkwell").font(.headline)
+            Text(model.isWriteMode ? "Write with Emend" : "Improve with Emend").font(.headline)
             Spacer()
             Menu {
                 // Tones listed directly in the menu (one click), current one checked.
@@ -530,17 +530,54 @@ struct FlowChips: View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(Array(stride(from: 0, to: items.count, by: 3)), id: \.self) { i in
                 HStack(spacing: 6) {
-                    ForEach(items[i..<min(i + 3, items.count)], id: \.self) { item in
-                        Button { pick(item) } label: {
-                            Text(item).font(.callout).lineLimit(1)
-                                .padding(.horizontal, 10).padding(.vertical, 5)
-                                .background(Theme.accent.opacity(0.14), in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                    }
+                    ForEach(items[i..<min(i + 3, items.count)], id: \.self) { item in Chip(text: item) { pick(item) } }
                 }
             }
             if items.isEmpty { Text("No alternatives found.").foregroundStyle(.secondary) }
         }
+    }
+}
+
+/// One clickable word. It lights up and shows the pointing hand on hover, so it reads as a button.
+struct Chip: View {
+    var text: String
+    var action: () -> Void
+    @Loc private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            Text(text).font(.callout.weight(.medium)).foregroundStyle(Theme.cardText).lineLimit(1)
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .background(Theme.accent.opacity(hover ? 0.45 : 0.26), in: Capsule())
+                .overlay(Capsule().strokeBorder(Theme.accent.opacity(hover ? 0.55 : 0)))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .onHover { inside in
+            hover = inside
+            HandCursor.set(inside)
+        }
+        .onDisappear { if hover { HandCursor.set(false) } }
+    }
+}
+
+// Emend's cards float over other apps, and macOS only lets the app in front change the pointer. This connection
+// property (the one screenshot tools and overlays use) lets a background app's windows set it too.
+@_silgen_name("_CGSDefaultConnection") private func _CGSDefaultConnection() -> Int32
+@_silgen_name("CGSSetConnectionProperty") @discardableResult
+private func CGSSetConnectionProperty(_ cid: Int32, _ target: Int32, _ key: CFString, _ value: CFTypeRef) -> Int32
+
+/// The pointing-hand cursor for clickable things on Emend's cards.
+@MainActor
+enum HandCursor {
+    private static var allowed = false
+
+    static func set(_ on: Bool) {
+        if !allowed {
+            allowed = true
+            let cid = _CGSDefaultConnection()
+            CGSSetConnectionProperty(cid, cid, "SetsCursorInBackground" as CFString, kCFBooleanTrue)
+        }
+        (on ? NSCursor.pointingHand : NSCursor.arrow).set()
     }
 }

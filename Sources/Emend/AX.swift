@@ -16,7 +16,7 @@ enum AX {
         }
     }
 
-    /// Removes Inkwell's Accessibility entry, then asks again. Fixes a stale entry left by an earlier copy of the app
+    /// Removes Emend's Accessibility entry, then asks again. Fixes a stale entry left by an earlier copy of the app
     /// (the switch shows on, but macOS still says no).
     static func resetPermission() {
         let p = Process()
@@ -28,7 +28,7 @@ enum AX {
         openAccessibilitySettings()
     }
 
-    /// Starts a fresh copy of Inkwell and quits this one (some macOS versions only see a new permission after a restart).
+    /// Starts a fresh copy of Emend and quits this one (some macOS versions only see a new permission after a restart).
     static func relaunch() {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
@@ -71,7 +71,7 @@ enum AX {
         return AXUIElementIsAttributeSettable(el, name as CFString, &s) == .success && s.boolValue
     }
 
-    /// Password boxes and other secure inputs. Inkwell never reads these.
+    /// Password boxes and other secure inputs. Emend never reads these.
     static func isSecure(_ el: AXUIElement) -> Bool {
         role(el) == "AXSecureTextField" || subrole(el) == (kAXSecureTextFieldSubrole as String)
     }

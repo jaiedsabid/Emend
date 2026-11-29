@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// `Inkwell --snapshot DIR`: renders the main screens to PNG files, for checking the UI without clicking around.
+/// `Emend --snapshot DIR`: renders the main screens to PNG files, for checking the UI without clicking around.
 @MainActor
 enum Snapshot {
     static func run(to dir: String) {
@@ -25,6 +25,7 @@ enum Snapshot {
         card.sentence = Sentence(range: NSRange(location: 0, length: 62), text: "I has a few notes on the draft, and I recieve the new numbers.")
         card.explanations[card.issues[1].id] = "The spelling is “receive”: i before e, except after c."
         render(SuggestionCardView(model: card, actions: .init(accept: { _ in }, dismiss: { _ in })), "card-word", url)
+        render(SuggestionCardView(model: card, actions: .init(accept: { _ in }, dismiss: { _ in })).environment(\.colorScheme, .light), "card-word-light", url)
         let one = CardModel()
         one.issues = [card.issues[0]]
         one.sentence = card.sentence
@@ -36,6 +37,13 @@ enum Snapshot {
                               replacement: "We can start the project next week.", explanation: "Shorter, same meaning.")]
         render(SuggestionCardView(model: light, actions: .init(accept: { _ in }, dismiss: { _ in })), "card-sentence-light", url)
         render(ChatView(model: chat, accept: {}, close: {}), "chat", url)
+        let syn = SynonymModel()
+        syn.word = "happy"
+        syn.senses = [SynonymSense(meaning: "Feeling that one's needs or wishes have been met", synonyms: ["content", "pleased", "satisfied", "comfortable"]),
+                      SynonymSense(meaning: "Feeling pleasure or delight", synonyms: ["glad", "delighted", "cheerful", "joyful", "elated"]),
+                      SynonymSense(meaning: "Lucky or well timed", synonyms: ["fortunate", "lucky", "timely"])]
+        render(SynonymCardView(model: syn, pick: { _ in }), "synonyms", url)
+        render(SynonymCardView(model: syn, pick: { _ in }).environment(\.colorScheme, .light), "synonyms-light", url)
         let alt = ChatModel()
         alt.source = "very happy"
         alt.turns = [ChatModel.Turn(prompt: "Alternatives", isAlternatives: true, result: "delighted\nthrilled\noverjoyed\nreally pleased\nglad\nover the moon")]
