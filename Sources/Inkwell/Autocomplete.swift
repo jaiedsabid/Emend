@@ -29,6 +29,16 @@ final class Autocomplete {
     /// Read by the keyboard tap, which runs outside the main actor's bookkeeping.
     nonisolated(unsafe) static var ghostVisible = false
     nonisolated(unsafe) static var cursorAtTextEnd = false
+    /// What Tab and → take, copied from the settings for the keyboard tap: 0 nothing, 1 one word, 2 everything.
+    nonisolated(unsafe) static var tabMode = 2
+    nonisolated(unsafe) static var arrowMode = 1
+    /// The extra accept key for the tap: a key code (-1 none), whether it is a modifier tapped alone, and for a custom
+    /// shortcut the modifiers that must be held.
+    nonisolated(unsafe) static var extraKey: Int64 = -1
+    nonisolated(unsafe) static var extraIsModifier = false
+    nonisolated(unsafe) static var extraMods: UInt64 = 0
+    /// A modifier went down with the ghost showing and nothing else has been pressed since.
+    nonisolated(unsafe) static var modifierArmed = false
     nonisolated(unsafe) private static var tapRef: CFMachPort?
 
     weak var overlay: OverlayController?
@@ -40,6 +50,9 @@ final class Autocomplete {
     private var debounce: DispatchWorkItem?
     private var cache: [String: String] = [:]
     private var acceptedWords = 0
+    /// When set, the ghost offers the right spelling of the word before the cursor instead of the next words.
+    private var correction: (range: NSRange, wrong: String, fix: String)?
+    private var screenCache: (at: Date, text: String) = (.distantPast, "")
     /// Dictionary completions for the word being typed, for the text they were looked up for.
     private var wordHint: (before: String, words: [String]) = ("", [])
 
@@ -50,22 +63,52 @@ final class Autocomplete {
     /// Installs the keyboard tap (needs Accessibility). Safe to call again.
     func installKeyTap() {
         guard Self.tapRef == nil else { return }
-        let mask = CGEventMask(1 << CGEventType.keyDown.rawValue)
+        let mask = CGEventMask(1 << CGEventType.keyDown.rawValue) | CGEventMask(1 << CGEventType.flagsChanged.rawValue)
         guard let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
                                           eventsOfInterest: mask, callback: { _, type, event, _ in
             if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
                 if let t = Autocomplete.tapRef { CGEvent.tapEnable(tap: t, enable: true) }
                 return Unmanaged.passUnretained(event)
             }
-            guard type == .keyDown, Autocomplete.ghostVisible else { return Unmanaged.passUnretained(event) }
+            let code = event.getIntegerValueField(.keyboardEventKeycode)
             let mods = event.flags.intersection([.maskCommand, .maskControl, .maskAlternate, .maskShift])
-            guard mods.isEmpty else { return Unmanaged.passUnretained(event) }
-            switch event.getIntegerValueField(.keyboardEventKeycode) {
-            case 48:   // Tab: accept all
-                DispatchQueue.main.async { MainActor.assumeIsolated { Autocomplete.shared.accept(all: true) } }
-                return nil
-            case 124 where Autocomplete.cursorAtTextEnd:   // →: accept one word
+            // A modifier key as the accept key: it counts when tapped on its own (down, then up, nothing between), so
+            // Shift still makes capitals. These events are never swallowed.
+            if type == .flagsChanged {
+                if Autocomplete.modifierTapped(code: code, down: !mods.isEmpty) {
+                    DispatchQueue.main.async { MainActor.assumeIsolated { Autocomplete.shared.accept(all: false) } }
+                }
+                return Unmanaged.passUnretained(event)
+            }
+            guard type == .keyDown else { return Unmanaged.passUnretained(event) }
+            Autocomplete.modifierArmed = false
+            // The extra accept key (Return, Space or a custom shortcut): one word per press.
+            if Autocomplete.ghostVisible, !Autocomplete.extraIsModifier, code == Autocomplete.extraKey, mods.rawValue == Autocomplete.extraMods {
                 DispatchQueue.main.async { MainActor.assumeIsolated { Autocomplete.shared.accept(all: false) } }
+                return nil
+            }
+            guard mods.isEmpty else { return Unmanaged.passUnretained(event) }
+            // The suggestion card is showing (the pointer is on an underline): Tab accepts, Esc ignores.
+            if SuggestionCardController.keysActive {
+                switch event.getIntegerValueField(.keyboardEventKeycode) {
+                case 48:
+                    DispatchQueue.main.async { MainActor.assumeIsolated { Coordinator.shared.cardAcceptKey() } }
+                    return nil
+                case 53:
+                    DispatchQueue.main.async { MainActor.assumeIsolated { Coordinator.shared.cardDismissKey() } }
+                    return nil
+                default: break
+                }
+            }
+            guard Autocomplete.ghostVisible else { return Unmanaged.passUnretained(event) }
+            switch event.getIntegerValueField(.keyboardEventKeycode) {
+            case 48 where Autocomplete.tabMode != 0:   // Tab
+                let all = Autocomplete.tabMode == 2
+                DispatchQueue.main.async { MainActor.assumeIsolated { Autocomplete.shared.accept(all: all) } }
+                return nil
+            case 124 where Autocomplete.cursorAtTextEnd && Autocomplete.arrowMode != 0:   // →
+                let all = Autocomplete.arrowMode == 2
+                DispatchQueue.main.async { MainActor.assumeIsolated { Autocomplete.shared.accept(all: all) } }
                 return nil
             case 53:   // Esc: dismiss
                 DispatchQueue.main.async { MainActor.assumeIsolated { Autocomplete.shared.dismiss() } }
@@ -84,7 +127,10 @@ final class Autocomplete {
 
     /// Called on every focus tick with the field's current text and selection.
     func update(element el: AXUIElement, value: String, selection: NSRange?) {
-        guard settings.autocomplete, settings.isActive else { return dismiss(reset: true) }
+        guard settings.autocomplete, settings.isActive, !settings.suggestionsPaused else { return dismiss(reset: true) }
+        Self.tabMode = settings.tabAccepts == .all ? 2 : settings.tabAccepts == .word ? 1 : 0
+        Self.arrowMode = settings.arrowAccepts == .all ? 2 : settings.arrowAccepts == .word ? 1 : 0
+        Self.configureExtraKey(settings.extraAcceptKey, custom: settings.customAcceptShortcut)
         if element == nil || !CFEqual(element!, el) { dismiss(reset: true); element = el }
         guard let sel = selection, sel.length == 0 else { return dismiss() }
 
@@ -96,7 +142,7 @@ final class Autocomplete {
 
         if let s = suggestion {
             if before == prefix { return layout() }                     // nothing changed: keep it in place
-            if before.hasPrefix(prefix) {
+            if correction == nil, before.hasPrefix(prefix) {
                 let typed = String(before.dropFirst(prefix.count))
                 if s.hasPrefix(typed), typed.count < s.count {           // typing the suggested letters
                     suggestion = String(s.dropFirst(typed.count))
@@ -110,7 +156,34 @@ final class Autocomplete {
         guard before != lastBefore else { return }
         lastBefore = before
         debounce?.cancel()
-        guard atLineEnd, Self.worthSuggesting(before) else { return }
+        guard atLineEnd else { return }
+        // A snippet code just typed: offer its text.
+        if let sn = Self.snippetMatch(before, settings.snippets) {
+            correction = (sn.range, sn.code, sn.text)
+            let preview = sn.text.replacingOccurrences(of: "\n", with: " ⏎ ")
+            return show("→ " + (preview.count > 48 ? String(preview.prefix(46)) + "…" : preview), for: before)
+        }
+        // A file path being typed: finish the name from the disk.
+        if settings.suggestPaths, let rest = Self.pathCompletion(before) { return show(rest, for: before) }
+        // A word typed in the user's other language: offer it in the language being written.
+        if let other = WritingLanguage.all.first(where: { $0.code == settings.otherLanguageCode }),
+           let f = Self.foreignWord(before, main: Coordinator.shared.checker.language, other: other) {
+            let main = Coordinator.shared.checker.language
+            Task { [weak self] in
+                guard let client = try? AI.client(),
+                      let word = await Self.translateWord(f.word, sentence: before, from: other.name, to: main.name, client: client),
+                      let self, self.lastBefore == before, self.suggestion == nil else { return }
+                self.correction = (f.range, f.word, word)
+                self.show("→ " + word, for: before)
+            }
+            return
+        }
+        // A misspelled word just before the cursor: offer its spelling first.
+        if settings.suggestSpelling, let fix = Self.spellingFix(before) {
+            correction = fix
+            return show("→ " + fix.fix, for: before)
+        }
+        guard Self.worthSuggesting(before) else { return }
         if let cached = cache[before], !cached.isEmpty { return show(cached, for: before) }
         // Mid-word: macOS's dictionary finishes the word at once (and gives the AI a hint), while the AI thinks.
         Task { [weak self] in
@@ -145,6 +218,7 @@ final class Autocomplete {
     func dismiss(reset: Bool = false) {
         debounce?.cancel()
         if suggestion != nil { suggestion = nil; overlay?.ghost = nil }
+        correction = nil
         Self.ghostVisible = false
         if reset { lastBefore = ""; requested = nil; element = nil }
     }
@@ -152,28 +226,40 @@ final class Autocomplete {
     // MARK: Requesting
 
     private func request(_ before: String) {
-        guard before == lastBefore, let client = try? AI.client(), let el = element else { return }
+        guard before == lastBefore, let client = try? AI.client(for: .complete), let el = element else { return }
         requested = before
         let after: String = {
             guard let v = AX.value(el) as NSString?, (before as NSString).length <= v.length else { return "" }
             return String(v.substring(from: (before as NSString).length).prefix(300))
         }()
         let app = Coordinator.shared.frontApp
-        let ctx = Context(bundleID: app?.bundleIdentifier, app: app?.localizedName, window: AX.windowTitle(el), field: AX.fieldLabel(el), after: after)
+        var ctx = Context(bundleID: app?.bundleIdentifier, app: app?.localizedName, window: AX.windowTitle(el), field: AX.fieldLabel(el), after: after)
+        if settings.suggestionContext {
+            // Walking the window is slow-ish: reuse it for a few seconds of typing.
+            if Date().timeIntervalSince(screenCache.at) > 4 { screenCache = (Date(), AX.screenContext(around: el)) }
+            ctx.screen = screenCache.text
+        }
+        ctx.instructions = settings.standingInstructions(bundleID: app?.bundleIdentifier, host: Coordinator.shared.host)
+        ctx.memory = WritingMemory.shared.similar(to: before)
+        if settings.clipboardContext, let clip = NSPasteboard.general.string(forType: .string) {
+            ctx.clipboard = String(clip.trimmingCharacters(in: .whitespacesAndNewlines).prefix(400))
+        }
+        let maxWords = settings.suggestionWords
         let user = Self.request(before: before, context: ctx, length: settings.completionLength,
                                 tone: settings.tone(for: app?.bundleIdentifier), language: Coordinator.shared.checker.language.name,
                                 wordHint: wordHint.before == before ? wordHint.words : [])
         let length = settings.completionLength
         Task { [weak self] in
-            let s: String
+            var s: String
             if let local = client as? LocalClient {
-                s = await Self.localSuggestion(before: before, context: ctx, length: length, path: local.path)
+                s = await Self.localSuggestion(before: before, context: ctx, length: length, path: local.path(for: .complete))
             } else {
                 guard let raw = try? await client.complete(system: Self.system, messages: [.init(role: .user, text: user)], jsonSchema: Self.schema, purpose: .complete)
                 else { return }
                 s = Self.pick(raw, after: before, length: length)
             }
             guard let self, self.requested == before, self.lastBefore == before else { return }
+            s = Self.cap(s, words: maxWords)
             self.cache[before] = s
             if self.cache.count > 300 { self.cache.removeAll() }
             // They kept typing through a quick dictionary suggestion: leave it, this answer is for older text.
@@ -183,6 +269,14 @@ final class Autocomplete {
     }
 
     struct Context {
+        /// Text on screen near the field (the conversation), when the user allows it.
+        var screen = ""
+        /// The user's own instructions for this app.
+        var instructions = ""
+        /// Past sentences of the user's that resemble this one (writing memory).
+        var memory: [String] = []
+        /// What's on the clipboard, when the user allows it.
+        var clipboard = ""
         var bundleID: String?
         var app: String?
         var window: String?
@@ -328,8 +422,12 @@ final class Autocomplete {
                 lines.append("The cursor is inside the unfinished word “\(partial)”.\(hint)")
             }
         }
+        if !context.instructions.isEmpty { lines.append("The user's instructions for this app (follow them): \(context.instructions.prefix(300))") }
+        if !context.memory.isEmpty { lines.append("How this user writes (their own earlier sentences; match the style, don't copy facts): " + context.memory.joined(separator: " | ")) }
+        if !context.clipboard.isEmpty { lines.append("On their clipboard (they may be about to refer to it): \(context.clipboard)") }
         let text = String(before.suffix(1500)) + "⟦CURSOR⟧" + String(context.after.prefix(300))
-        return lines.joined(separator: "\n") + "\n\nText:\n<<<\n" + text + "\n>>>"
+        let screen = context.screen.isEmpty ? "" : "\n\nOn screen above the field (what they are replying to; use it for context, never copy from it):\n<<<\n\(context.screen.suffix(1200))\n>>>"
+        return lines.joined(separator: "\n") + screen + "\n\nText:\n<<<\n" + text + "\n>>>"
     }
 
     // MARK: Local models: plain continuation
@@ -349,9 +447,13 @@ final class Autocomplete {
         if kind == .email, let w = context.window, !w.isEmpty, !["inbox", "gmail", "mail", "outlook"].contains(where: w.lowercased().contains) {
             header = "Subject: \(w.prefix(100))\n\n"
         }
+        // The conversation comes first, as plain text, so the continuation answers it.
+        if !context.screen.isEmpty { header = String(context.screen.suffix(700)) + "\n\n" + header }
+        // The user's own earlier sentences first: plain text the model picks its style from.
+        if !context.memory.isEmpty { header = context.memory.joined(separator: "\n") + "\n\n" + header }
         let maxTokens = length == .word ? 6 : length == .phrase ? 14 : 36
         let healCount = heal.count
-        let steps = (try? await LlamaEngine.shared.continueText(path: path, prompt: header + lead, heal: heal, maxTokens: maxTokens) { text in
+        let steps = (try? await LlamaEngine.engine(for: path).continueText(path: path, prompt: header + lead, heal: heal, maxTokens: maxTokens) { text in
             Self.shouldStop(String(text.dropFirst(healCount)), length: length)
         }) ?? []
         return pickLocal(steps, heal: heal, before: before, length: length)
@@ -420,6 +522,126 @@ final class Autocomplete {
         }
         if isGrounded(best, in: before) { return best }
         return groundedPrefix(best, in: before)
+    }
+
+    /// Feeds one modifier-key change to the "tapped on its own" check. True when the accept key was just released
+    /// with nothing pressed since it went down, while a suggestion is showing. Any other key in between (a capital
+    /// letter, a shortcut) cancels it: the tap clears `modifierArmed` on every key press.
+    nonisolated static func modifierTapped(code: Int64, down: Bool) -> Bool {
+        guard extraIsModifier, code == extraKey, ghostVisible else { modifierArmed = false; return false }
+        if down { modifierArmed = true; return false }
+        let fire = modifierArmed
+        modifierArmed = false
+        return fire
+    }
+
+    /// The word right before the cursor (followed by one space) when it is not a word in the language being written
+    /// but is one in the user's other language: "I need a cuchara " with Spanish as the other language.
+    static func foreignWord(_ before: String, main: WritingLanguage, other: WritingLanguage) -> (range: NSRange, word: String)? {
+        guard main.spellCode.prefix(2) != other.spellCode.prefix(2), before.hasSuffix(" "), !before.hasSuffix("  ") else { return nil }
+        let body = before.dropLast()
+        let word = String(body.reversed().prefix(while: { $0.isLetter }).reversed())
+        // A capital usually means a name; German nouns are the exception.
+        guard word.count >= 3, body.count > word.count, word.first?.isLowercase == true || other.spellCode.hasPrefix("de") else { return nil }
+        let checker = NSSpellChecker.shared
+        func known(_ code: String) -> Bool {
+            checker.checkSpelling(of: word, startingAt: 0, language: code, wrap: false, inSpellDocumentWithTag: 0, wordCount: nil).location == NSNotFound
+        }
+        guard !known(main.spellCode), known(other.spellCode) else { return nil }
+        let len = (word as NSString).length
+        return (NSRange(location: (String(body) as NSString).length - len, length: len), word)
+    }
+
+    /// Asks the model for the word that belongs in the sentence in place of the foreign one.
+    static func translateWord(_ word: String, sentence: String, from: String, to: String, client: LLMClient) async -> String? {
+        let system = """
+        One word in the user's sentence is in \(from); the rest is \(to). Reply with the \(to) word or short phrase that \
+        belongs in its place, in the right form for the sentence. Reply with only that, in lowercase unless it is a name: \
+        no quotes, no full stop, no explanation.
+        """
+        let user = "Sentence: \(sentence.suffix(300).trimmingCharacters(in: .whitespaces))\nWord to translate: \(word)"
+        guard let raw = try? await client.complete(system: system, messages: [.init(role: .user, text: user)], jsonSchema: nil, purpose: .explain) else { return nil }
+        var t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let nl = t.firstIndex(of: "\n") { t = String(t[..<nl]) }
+        t = t.trimmingCharacters(in: CharacterSet(charactersIn: "\"“”'. "))
+        return t.isEmpty || t.count > 40 || t.lowercased() == word.lowercased() || t.split(separator: " ").count > 3 ? nil : t
+    }
+
+    /// Copies the extra accept key into the values the keyboard tap reads.
+    static func configureExtraKey(_ key: ExtraAcceptKey, custom: Shortcut) {
+        switch key {
+        case .none: extraKey = -1; extraIsModifier = false; extraMods = 0
+        case .leftShift: extraKey = 56; extraIsModifier = true; extraMods = 0
+        case .option: extraKey = 58; extraIsModifier = true; extraMods = 0
+        case .control: extraKey = 59; extraIsModifier = true; extraMods = 0
+        case .returnKey: extraKey = 36; extraIsModifier = false; extraMods = 0
+        case .space: extraKey = 49; extraIsModifier = false; extraMods = 0
+        case .custom:
+            extraKey = Int64(custom.keyCode); extraIsModifier = false
+            var f: CGEventFlags = []
+            if custom.modifiers & 256 != 0 { f.insert(.maskCommand) }
+            if custom.modifiers & 512 != 0 { f.insert(.maskShift) }
+            if custom.modifiers & 2048 != 0 { f.insert(.maskAlternate) }
+            if custom.modifiers & 4096 != 0 { f.insert(.maskControl) }
+            extraMods = f.rawValue
+        }
+    }
+
+    /// The snippet whose code the text ends with (at the start or after a space), and where the code is.
+    static func snippetMatch(_ before: String, _ snippets: [Snippet]) -> (range: NSRange, code: String, text: String)? {
+        for sn in snippets where sn.code.count >= 2 && !sn.text.isEmpty && before.hasSuffix(sn.code) {
+            let lead = before.dropLast(sn.code.count)
+            guard lead.isEmpty || lead.last!.isWhitespace else { continue }
+            let len = (sn.code as NSString).length
+            return (NSRange(location: (before as NSString).length - len, length: len), sn.code, sn.text)
+        }
+        return nil
+    }
+
+    /// The rest of a file or folder name for a path being typed after "~/" or "/": "~/Docu" → "ments/". Uses the
+    /// longest unambiguous part when several names fit. Paths with spaces aren't followed.
+    static func pathCompletion(_ before: String, fileManager: FileManager = .default) -> String? {
+        guard let token = before.split(omittingEmptySubsequences: false, whereSeparator: \.isWhitespace).last.map(String.init),
+              token.hasPrefix("~/") || token.hasPrefix("/"), token.count >= 2, let slash = token.lastIndex(of: "/") else { return nil }
+        let dirPart = String(token[...slash]), partial = String(token[token.index(after: slash)...])
+        let dir = (dirPart as NSString).expandingTildeInPath
+        guard let names = try? fileManager.contentsOfDirectory(atPath: dir) else { return nil }
+        let fits = names.filter { ($0.hasPrefix(".") == partial.hasPrefix(".")) && $0.lowercased().hasPrefix(partial.lowercased()) && !$0.contains(" ") }.sorted()
+        guard let first = fits.first, !(partial.isEmpty && fits.count > 12) else { return nil }
+        var name = first
+        if fits.count > 1 {
+            // Several fit: only as far as they agree.
+            name = fits.dropFirst().reduce(first) { String($0.commonPrefix(with: $1, options: .caseInsensitive)) }
+        }
+        guard name.count > partial.count else { return nil }
+        var rest = String(name.dropFirst(partial.count))
+        var isDir: ObjCBool = false
+        if fits.count == 1, fileManager.fileExists(atPath: (dir as NSString).appendingPathComponent(name), isDirectory: &isDir), isDir.boolValue { rest += "/" }
+        return rest
+    }
+
+    /// At most `n` words of a suggestion (a leading space and the rest of a half-typed word don't use one up).
+    static func cap(_ s: String, words n: Int) -> String {
+        guard n > 0, !s.isEmpty else { return s }
+        let lead = s.prefix(while: { $0 == " " })
+        let parts = s.dropFirst(lead.count).split(separator: " ", omittingEmptySubsequences: false)
+        return parts.count <= n ? s : lead + parts.prefix(n).joined(separator: " ")
+    }
+
+    /// The word right before the cursor (followed by one space) when it's misspelled and the dictionary has one clear,
+    /// close answer: "I will recieve " → receive. Not while the word is still being typed.
+    static func spellingFix(_ before: String) -> (range: NSRange, wrong: String, fix: String)? {
+        guard before.hasSuffix(" "), !before.hasSuffix("  ") else { return nil }
+        let body = before.dropLast()
+        let word = String(body.reversed().prefix(while: \.isLetter).reversed())
+        guard word.count >= 4, body.count > word.count, word.first?.isLowercase == true || body.dropLast(word.count).last == " " else { return nil }
+        let checker = NSSpellChecker.shared
+        guard checker.checkSpelling(of: word, startingAt: 0).location != NSNotFound,
+              let guess = checker.correction(forWordRange: NSRange(location: 0, length: (word as NSString).length), in: word, language: checker.language(), inSpellDocumentWithTag: 0)
+                ?? checker.guesses(forWordRange: NSRange(location: 0, length: (word as NSString).length), in: word, language: nil, inSpellDocumentWithTag: 0)?.first,
+              guess != word, !guess.contains(" "), CheckPrompt.editDistance(guess.lowercased(), word.lowercased()) <= 2 else { return nil }
+        let start = (String(body) as NSString).length - (word as NSString).length
+        return (NSRange(location: start, length: (word as NSString).length), word, guess)
     }
 
     /// The letters typed so far of the word at the end of `before` ("" after a space or punctuation).
@@ -532,7 +754,9 @@ final class Autocomplete {
         guard width > 20 else { return dismiss() }
         let size = AX.fontSize(el, at: idx - 1) ?? max(11, caret.height * 0.78)
         let rect = CGRect(x: caret.maxX, y: caret.minY, width: width, height: caret.height).flippedToCocoa
-        overlay?.ghost = Ghost(text: s, rect: rect, fontSize: size)
+        let extra = settings.extraAcceptKey == .custom ? settings.customAcceptShortcut.label : settings.extraAcceptKey.hint
+        let hint = correction != nil || Self.tabMode != 0 ? "tab" : !extra.isEmpty ? extra : Self.arrowMode != 0 ? "→" : ""
+        overlay?.ghost = Ghost(text: s, rect: rect, fontSize: size, hint: hint)
         Self.ghostVisible = true
     }
 
@@ -540,6 +764,17 @@ final class Autocomplete {
 
     func accept(all: Bool) {
         guard let el = element, let s = suggestion else { return }
+        if let fix = correction {
+            // Swap the misspelled word, then put the cursor back after the space.
+            let caret = (prefix as NSString).length + (fix.fix as NSString).length - fix.range.length
+            dismiss()
+            Task {
+                if await Replacer.replace(in: el, range: fix.range, expected: fix.wrong, with: fix.fix) != .failed {
+                    AX.setSelectedRange(el, NSRange(location: caret, length: 0))
+                }
+            }
+            return
+        }
         let text = all ? s : Self.firstWord(of: s)
         let before = AX.value(el)
         let ok = AX.setSelectedText(el, text)
@@ -582,6 +817,8 @@ struct Ghost: Equatable {
     var text: String
     var rect: CGRect      // Cocoa screen coordinates: from the cursor to the field's right edge, one line tall
     var fontSize: CGFloat
+    /// The key that accepts it ("tab", "→"), shown as a small label after the text.
+    var hint = "tab"
 }
 
 /// What kind of writing the field holds, from the app and window title. Steers style: a chat reply is short and

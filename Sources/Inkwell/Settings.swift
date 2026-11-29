@@ -153,6 +153,54 @@ struct Shortcut: Codable, Equatable {
     ]
 }
 
+/// An extra key for accepting suggestions. Modifier keys count when tapped on their own.
+enum ExtraAcceptKey: String, CaseIterable, Codable, Identifiable {
+    case none, leftShift, option, control, returnKey, space, custom
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .none: "None"
+        case .leftShift: "Left Shift ⇧"
+        case .option: "Option ⌥"
+        case .control: "Control ⌃"
+        case .returnKey: "Return ↩"
+        case .space: "Space"
+        case .custom: "Custom shortcut"
+        }
+    }
+    /// What the ghost text shows as the key.
+    var hint: String {
+        switch self {
+        case .none, .custom: ""
+        case .leftShift: "shift"
+        case .option: "option"
+        case .control: "control"
+        case .returnKey: "return"
+        case .space: "space"
+        }
+    }
+}
+
+/// A short code and the text it stands for.
+struct Snippet: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var code: String
+    var text: String
+}
+
+/// What one key press takes from a next-word suggestion.
+enum AcceptAmount: String, CaseIterable, Codable, Identifiable {
+    case all, word, nothing
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .all: "Everything"
+        case .word: "One word"
+        case .nothing: "Nothing"
+        }
+    }
+}
+
 /// All user settings, saved in UserDefaults as they change.
 @MainActor
 final class AppSettings: ObservableObject {
@@ -183,6 +231,8 @@ final class AppSettings: ObservableObject {
     @Published var autoDetectLanguage: Bool { didSet { save("autoDetectLanguage", autoDetectLanguage) } }
     @Published var strictness: Strictness { didSet { save("strictness", strictness) } }
     @Published var showExplanations: Bool { didSet { save("showExplanations", showExplanations) } }
+    /// Blue "could be clearer" rewrites of whole sentences. Off by default: most people want mistakes only.
+    @Published var fluency: Bool { didSet { save("fluency", fluency) } }
     /// Purple line when a sentence doesn't fit the tone.
     @Published var toneCheck: Bool { didSet { save("toneCheck", toneCheck) } }
     /// The user's own chat prompts, shown as chips in the chat panel.
@@ -190,7 +240,71 @@ final class AppSettings: ObservableObject {
     @Published var collectStats: Bool { didSet { save("collectStats", collectStats) } }
     /// Gray next-word suggestions after the cursor.
     @Published var autocomplete: Bool { didSet { save("autocomplete", autocomplete) } }
-    @Published var completionLength: CompletionLength { didSet { save("completionLength", completionLength) } }
+    /// Longest suggestion, in words (1, 2, 4, 7, 10 or 15).
+    @Published var suggestionWords: Int { didSet { save("suggestionWords", suggestionWords) } }
+    /// How much the model is asked for, from the word limit.
+    var completionLength: CompletionLength { suggestionWords <= 1 ? .word : suggestionWords <= 7 ? .phrase : .sentence }
+    /// What Tab and → take from a suggestion.
+    @Published var tabAccepts: AcceptAmount { didSet { save("tabAccepts", tabAccepts) } }
+    @Published var arrowAccepts: AcceptAmount { didSet { save("arrowAccepts", arrowAccepts) } }
+    /// Lets suggestions read the text on screen near the field (the message being replied to). Off by default.
+    @Published var suggestionContext: Bool { didSet { save("suggestionContext", suggestionContext) } }
+    /// Offers the right spelling for a misspelled word just before the cursor.
+    @Published var suggestSpelling: Bool { didSet { save("suggestSpelling", suggestSpelling) } }
+    /// Suggestions (only) are off until this time.
+    @Published var suggestionsPausedUntil: Date? { didSet { save("suggestionsPausedUntil", suggestionsPausedUntil) } }
+    /// The user's own instructions per app (bundle identifier), for suggestions and rewrites: "Keep it short in Slack."
+    @Published var appInstructions: [String: String] { didSet { save("appInstructions", appInstructions) } }
+    /// Apps (bundle identifiers) where only one half of Inkwell is off.
+    @Published var noGrammarApps: Set<String> { didSet { save("noGrammarApps", noGrammarApps) } }
+    @Published var noSuggestionApps: Set<String> { didSet { save("noSuggestionApps", noSuggestionApps) } }
+    /// Opens the editor window, for text Inkwell can't change in place.
+    @Published var editorHotkey: Shortcut { didSet { save("editorHotkey", editorHotkey) } }
+    /// Keeps the fixes you accept (with the words before and after), encrypted on this Mac, for history and practice.
+    @Published var keepHistory: Bool { didSet { save("keepHistory", keepHistory) } }
+    /// Days a history entry is kept: 7, 30, or 0 for no limit.
+    @Published var historyDays: Int { didSet { save("historyDays", historyDays) } }
+    /// Remembers sentences you write (encrypted on this Mac) so suggestions sound like you.
+    @Published var writingMemory: Bool {
+        didSet {
+            save("writingMemory", writingMemory)
+            // Turning it off forgets what was learned.
+            if !writingMemory { WritingMemory.shared.clear() }
+        }
+    }
+    @Published var memoryExcludedApps: Set<String> { didSet { save("memoryExcludedApps", memoryExcludedApps) } }
+    /// Standing instructions for every app: "Use British spelling."
+    @Published var customInstructions: String { didSet { save("customInstructions", customInstructions) } }
+    /// Lets suggestions see what's on the clipboard.
+    @Published var clipboardContext: Bool { didSet { save("clipboardContext", clipboardContext) } }
+    /// Completes file and folder names after "~/" or "/".
+    @Published var suggestPaths: Bool { didSet { save("suggestPaths", suggestPaths) } }
+    /// Short codes that expand into saved text (";sig" → your signature).
+    @Published var snippets: [Snippet] { didSet { save("snippets", snippets) } }
+    /// Local models for one task each; empty means "the same as checking".
+    @Published var suggestionModelID: String { didSet { save("suggestionModelID", suggestionModelID) } }
+    @Published var rewriteModelID: String { didSet { save("rewriteModelID", rewriteModelID) } }
+    @Published var explainModelID: String { didSet { save("explainModelID", explainModelID) } }
+    /// With a cloud or Apple engine, still run next-word suggestions on a downloaded local model.
+    @Published var localSuggestions: Bool { didSet { save("localSuggestions", localSuggestions) } }
+    /// The user's other language (a WritingLanguage code): a word typed in it gets its translation as a suggestion.
+    @Published var otherLanguageCode: String { didSet { save("otherLanguageCode", otherLanguageCode) } }
+    /// One more key that accepts a suggestion, one word per press.
+    @Published var extraAcceptKey: ExtraAcceptKey { didSet { save("extraAcceptKey", extraAcceptKey) } }
+    @Published var customAcceptShortcut: Shortcut { didSet { save("customAcceptShortcut", customAcceptShortcut) } }
+    /// The language explanations are written in; empty means the language being checked.
+    @Published var explainLanguageCode: String { didSet { save("explainLanguageCode", explainLanguageCode) } }
+    @Published var memoryExcludedSites: Set<String> { didSet { save("memoryExcludedSites", memoryExcludedSites) } }
+    /// Websites the user added to give them their own settings, without switching Inkwell off there.
+    @Published var listedSites: Set<String> { didSet { save("listedSites", listedSites) } }
+    /// Instructions per website (host), like the ones per app.
+    @Published var siteInstructions: [String: String] { didSet { save("siteInstructions", siteInstructions) } }
+    /// Built-in actions (by title) hidden from the Improve panel.
+    @Published var hiddenActions: Set<String> { didSet { save("hiddenActions", hiddenActions) } }
+    /// Shows a small Inkwell button in the corner of the field being typed in.
+    @Published var fieldButton: Bool { didSet { save("fieldButton", fieldButton) } }
+    @Published var noFieldButtonApps: Set<String> { didSet { save("noFieldButtonApps", noFieldButtonApps) } }
+    var suggestionsPaused: Bool { suggestionsPausedUntil.map { $0 > Date() } ?? false }
 
     // Apps & privacy
     /// Tone per app, by bundle identifier. Apps not listed use `tone`.
@@ -245,11 +359,45 @@ final class AppSettings: ObservableObject {
         autoDetectLanguage = load("autoDetectLanguage", true)
         strictness = load("strictness", .standard)
         showExplanations = load("showExplanations", true)
+        fluency = load("fluency", false)
         toneCheck = load("toneCheck", true)
         savedPrompts = load("savedPrompts", SavedPrompt.defaults)
         collectStats = load("collectStats", true)
         autocomplete = load("autocomplete", true)
-        completionLength = load("completionLength", .phrase)
+        // Older versions stored a length name instead of a word count.
+        let oldLength = load("completionLength", CompletionLength.phrase)
+        suggestionWords = load("suggestionWords", oldLength == .word ? 1 : oldLength == .sentence ? 15 : 7)
+        tabAccepts = load("tabAccepts", .all)
+        arrowAccepts = load("arrowAccepts", .word)
+        suggestionContext = load("suggestionContext", false)
+        suggestSpelling = load("suggestSpelling", true)
+        suggestionsPausedUntil = load("suggestionsPausedUntil", nil as Date?)
+        appInstructions = load("appInstructions", [:])
+        extraAcceptKey = load("extraAcceptKey", .none)
+        customAcceptShortcut = load("customAcceptShortcut", Shortcut(keyCode: UInt32(kVK_ANSI_Grave), modifiers: UInt32(controlKey), key: "`"))
+        explainLanguageCode = load("explainLanguageCode", "")
+        memoryExcludedSites = load("memoryExcludedSites", [])
+        listedSites = load("listedSites", [])
+        siteInstructions = load("siteInstructions", [:])
+        hiddenActions = load("hiddenActions", [])
+        fieldButton = load("fieldButton", false)
+        noFieldButtonApps = load("noFieldButtonApps", [])
+        keepHistory = load("keepHistory", false)
+        historyDays = load("historyDays", 30)
+        writingMemory = load("writingMemory", false)
+        memoryExcludedApps = load("memoryExcludedApps", [])
+        customInstructions = load("customInstructions", "")
+        clipboardContext = load("clipboardContext", false)
+        suggestPaths = load("suggestPaths", false)
+        snippets = load("snippets", [])
+        suggestionModelID = load("suggestionModelID", "")
+        rewriteModelID = load("rewriteModelID", "")
+        explainModelID = load("explainModelID", "")
+        localSuggestions = load("localSuggestions", false)
+        otherLanguageCode = load("otherLanguageCode", "")
+        noGrammarApps = load("noGrammarApps", [])
+        noSuggestionApps = load("noSuggestionApps", [])
+        editorHotkey = load("editorHotkey", Shortcut(keyCode: UInt32(kVK_Space), modifiers: UInt32(controlKey | optionKey), key: "Space"))
         appTones = load("appTones", [:])
         disabledApps = load("disabledApps", Self.defaultDisabledApps)
         disabledSites = load("disabledSites", [])
@@ -340,4 +488,57 @@ struct SavedPrompt: Codable, Identifiable, Equatable {
         .init(title: "Bullet points", instruction: "Turn this into short, clear bullet points."),
         .init(title: "Explain simply", instruction: "Rewrite this so anyone could understand it, without jargon."),
     ]
+}
+
+extension AppSettings {
+    /// The site key a host is stored under: without "www.", lowercased.
+    static func siteKey(_ host: String?) -> String? {
+        guard var h = host?.lowercased(), !h.isEmpty else { return nil }
+        if h.hasPrefix("www.") { h = String(h.dropFirst(4)) }
+        return h
+    }
+
+    /// The value stored for this host or the site it is a subdomain of.
+    func siteValue<T>(_ table: [String: T], host: String?) -> T? {
+        guard let h = Self.siteKey(host) else { return nil }
+        return table.first { h == $0.key || h.hasSuffix("." + $0.key) }?.value
+    }
+
+    func isMemoryExcluded(bundleID: String?, host: String?) -> Bool {
+        if memoryExcludedApps.contains(bundleID ?? "") { return true }
+        guard let h = Self.siteKey(host) else { return false }
+        return memoryExcludedSites.contains { h == $0 || h.hasSuffix("." + $0) }
+    }
+
+    /// Everything the user asked for in standing instructions: for all apps, this app and this website.
+    func standingInstructions(bundleID: String?, host: String?) -> String {
+        [customInstructions, bundleID.flatMap { appInstructions[$0] } ?? "", siteValue(siteInstructions, host: host) ?? ""]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    // MARK: Export / import (a way to move settings between Macs without an account)
+
+    /// Keys that belong to this Mac or to other systems, not to the user's choices.
+    private static func isPortable(_ key: String) -> Bool {
+        !(key.hasPrefix("NS") || key.hasPrefix("SU") || key.hasPrefix("Apple") || key.hasPrefix("com.apple")
+          || ["onboarded", "logFormat", "offeredLoginItem", "hotkeyClashDismissed", "pausedUntil", "suggestionsPausedUntil"].contains(key))
+    }
+
+    /// Every setting as a property list. API keys aren't in it: they stay in the Keychain.
+    static func exportData() -> Data? {
+        guard let id = Bundle.main.bundleIdentifier ?? Optional("app.inkwell.mac"),
+              let all = UserDefaults.standard.persistentDomain(forName: id) else { return nil }
+        let portable = all.filter { isPortable($0.key) }
+        return try? PropertyListSerialization.data(fromPropertyList: ["inkwellSettings": 1, "values": portable], format: .xml, options: 0)
+    }
+
+    /// Applies an exported file. Returns how many settings were set; the app must be restarted to load them.
+    @discardableResult
+    static func importData(_ data: Data) -> Int? {
+        guard let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+              plist["inkwellSettings"] != nil, let values = plist["values"] as? [String: Any] else { return nil }
+        var n = 0
+        for (k, v) in values where isPortable(k) { UserDefaults.standard.set(v, forKey: k); n += 1 }
+        return n
+    }
 }

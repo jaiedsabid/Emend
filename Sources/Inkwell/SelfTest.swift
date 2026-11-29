@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 /// `Inkwell --selftest`: checks the parts that don't need a UI or a network (text splitting, reply parsing, spelling).
 @MainActor
@@ -179,6 +179,170 @@ enum SelfTest {
             check(TextTools.withoutDoubledPunctuation(onlyDot, in: ns) == nil, "check: full stop already there is no issue")
             let needed = Issue(range: NSRange(location: 0, length: 4), kind: .punctuation, original: "soon", replacement: "soon.", explanation: "")
             check(TextTools.withoutDoubledPunctuation(needed, in: "soon" as NSString) != nil, "check: missing full stop still flagged")
+        }
+        do {
+            func fix(_ a: String, _ b: String) -> String { EvalSet.apply(CorrectPrompt.issues(from: a, to: b), to: a) }
+            check(fix("I has a apple and it are red.", "I have an apple and it is red.") == "I have an apple and it is red."
+                  && CorrectPrompt.issues(from: "I has a apple and it are red.", to: "I have an apple and it is red.").count == 3, "engine: each changed word is its own fix")
+            check(CorrectPrompt.issues(from: "John is dead.", to: "John is deceased.").isEmpty
+                  && CorrectPrompt.issues(from: "John died.", to: "The person died.").isEmpty, "engine: a correct word is never swapped for another")
+            check(CorrectPrompt.issues(from: "The meeting went well and we agreed on next steps.", to: "Our discussion was productive, with a clear plan for what follows.").isEmpty, "engine: a rewrite is not a correction")
+            check(fix("I seen that movie last week.", "I saw that movie last week.") == "I saw that movie last week."
+                  && fix("She is married with a doctor.", "She is married to a doctor.") == "She is married to a doctor."
+                  && fix("If I would have known, I would have come.", "If I had known, I would have come.") == "If I had known, I would have come.", "engine: verb forms and small grammar words")
+            check(fix("He explained me the problem.", "He explained the problem to me.") == "He explained the problem to me."
+                  && fix("John has been passed away.", "John has passed away.") == "John has passed away.", "engine: moved and removed words")
+            check(CorrectPrompt.issues(from: "ok see you at 5", to: "OK see you at 5.").isEmpty
+                  && CorrectPrompt.issues(from: "Be there soon.", to: "Be there soon").isEmpty
+                  && CorrectPrompt.issues(from: "Hi Sam,", to: "Hi Sam").isEmpty
+                  && CorrectPrompt.issues(from: "She said that that was fine.", to: "She said that was fine.").isEmpty, "engine: style choices and real doubles left alone")
+            check(CorrectPrompt.kind(of: "recieve", to: "receive") == .spelling && CorrectPrompt.kind(of: "monday", to: "Monday") == .capitalization
+                  && CorrectPrompt.kind(of: "However", to: "However,") == .punctuation && CorrectPrompt.kind(of: "has", to: "have") == .grammar
+                  && CorrectPrompt.kind(of: "dead", to: "deceased") == nil, "engine: kind comes from the change itself")
+            let reply = #"{"sentences":[{"id":1,"text":"She doesn't like coffee."},{"id":2,"text":"John died."}]}"#
+            let parsed = CorrectPrompt.parse(reply, sentences: [1: "She don't like coffee.", 2: "John died.", 3: "Left out."]) ?? [:]
+            check(parsed[1]?.count == 1 && parsed[2]?.isEmpty == true && parsed[3]?.isEmpty == true, "engine: reply parsed, untouched sentences are clean")
+            check(LocalModel.catalog.first { $0.id == "llama32-1b" }?.checksGrammar == false
+                  && LocalModel.catalog.first { $0.id == "gemma4-e2b" }?.checksGrammar == true, "engine: 1B models don't check grammar")
+        }
+        do {
+            let c = Checker()
+            let before = "She don't like coffee and I seen it yesterday."
+            c.textChanged(before, cursor: nil)
+            c.seed(sentence: before, corrected: "She doesn't like coffee and I saw it yesterday.")
+            let ai = c.issues.filter { $0.replacement == "doesn't" || $0.replacement == "saw" }
+            check(ai.count == 2, "memory: two fixes found")
+            if let first = ai.first(where: { $0.replacement == "doesn't" }) {
+                check(c.sentenceFixes(for: first).issues.count >= 2, "memory: the card gets every fix in the sentence")
+                c.didAccept([first])
+                let after = "She doesn't like coffee and I saw it yesterday."
+                let mid = "She doesn't like coffee and I seen it yesterday."
+                c.textChanged(mid, cursor: nil)
+                let left = c.issues.filter { $0.replacement == "saw" }
+                check(c.isChecked(mid) && left.count == 1 && (mid as NSString).substring(with: left[0].range) == "seen", "memory: after one accept the other fix moves with the text, no new request")
+                c.didAccept(left)
+                c.textChanged(after, cursor: nil)
+                check(c.isChecked(after) && !c.issues.contains { $0.kind == .grammar }, "memory: a fully fixed sentence stays quiet")
+            }
+        }
+        check(Autocomplete.cap(" hearing from you soon.", words: 2) == " hearing from" && Autocomplete.cap("ate on the plan", words: 1) == "ate"
+              && Autocomplete.cap(" questions.", words: 4) == " questions.", "suggestion: longest suggestion in words")
+        if let fix = Autocomplete.spellingFix("I will recieve ") {
+            check(fix.fix == "receive" && ("I will recieve " as NSString).substring(with: fix.range) == "recieve", "suggestion: offers the spelling of the word before the cursor")
+        } else { check(false, "suggestion: offers the spelling of the word before the cursor") }
+        check(Autocomplete.spellingFix("I will recieve") == nil && Autocomplete.spellingFix("I will receive ") == nil && Autocomplete.spellingFix("Hi Priya ") == nil, "suggestion: no spelling offer while typing, for right words or names")
+        do {
+            var ctx = Autocomplete.Context(app: "Slack", window: "launch", field: nil, after: "")
+            ctx.screen = "Priya 6:47 PM\nIs the release build ready for QA yet?"
+            ctx.instructions = "Keep it short."
+            let req = Autocomplete.request(before: "Not yet. I'll let you know", context: ctx, length: .phrase, tone: .natural, language: "English (US)")
+            check(req.contains("Is the release build ready") && req.contains("Keep it short.") && req.contains("⟦CURSOR⟧"), "suggestion: request carries screen context and app instructions")
+        }
+        do {
+            let mail = "Thanks, I will recieve it tomorrow.\n\nOn Mon, 3 Nov 2026 at 10:12, Sam Lee <sam@example.com> wrote:\n> Their is a problem with the the invoice.\n> Can you check?"
+            let q = TextTools.quoteStart(mail)
+            check(q != nil && (mail as NSString).substring(from: q!).hasPrefix("On Mon"), "quoted: finds where the quoted email starts")
+            check(TextTools.quoteStart("On Monday we wrote: nothing.\nSecond line here.") == nil && TextTools.quoteStart("Just a normal note.\nWith two lines.") == nil, "quoted: ordinary text has no quote")
+            check(TextTools.quoteStart("My reply.\n\nFrom: Sam Lee\nSent: Monday\nTo: Me\nSubject: Hi\n\nOld text") != nil
+                  && TextTools.quoteStart("Reply here\n> quoted one\n> quoted two") != nil, "quoted: Outlook header and > lines")
+            let fixes = GrammarService.merge(ai: [], in: mail, language: WritingLanguage.all[0], quote: q ?? .max)
+            check(fixes.contains { $0.original == "recieve" } && !fixes.contains { $0.original.lowercased().hasPrefix("their") || $0.original == "the the" }, "quoted: the reply is checked, the quoted part is not")
+            let txt = "I has a apple."
+            let two = [Issue(range: NSRange(location: 2, length: 3), kind: .grammar, original: "has", replacement: "have", explanation: ""),
+                       Issue(range: NSRange(location: 6, length: 1), kind: .grammar, original: "a", replacement: "an", explanation: "")]
+            check(GrammarService.applyAll(two, to: txt) == "I have an apple." && GrammarService.apply(two[0], to: txt) == "I have a apple.", "editor: fixes apply to its text")
+            check(ChatModel.alternatives(from: "1. glad\n- happy\n• pleased\n\"delighted\"\nglad") == ["glad", "happy", "pleased", "delighted"], "alternatives: list cleaned up")
+        }
+        do {
+            check(Vault.roundTrip("I recieve → receive, private words") == "I recieve → receive, private words", "vault: text is sealed and opens again")
+            let g = Issue(range: NSRange(location: 0, length: 3), kind: .grammar, original: "has", replacement: "have", explanation: "")
+            let long = Issue(range: NSRange(location: 0, length: 60), kind: .clarity, original: "The meeting that we had yesterday was a meeting where many things were discussed.", replacement: "x", explanation: "")
+            let short = Issue(range: NSRange(location: 0, length: 11), kind: .clarity, original: "in order to", replacement: "to", explanation: "")
+            check(FixCategory.of(g) == .grammar && FixCategory.of(long) == .structure && FixCategory.of(short) == .wording
+                  && FixCategory.of(Issue(range: NSRange(location: 0, length: 1), kind: .punctuation, original: "a", replacement: "a.", explanation: "")) == .spelling, "stats: fixes sort into topics")
+            let old = Data(#"{"words":12,"found":{"grammar":2},"fixed":{"grammar":1},"dismissed":0,"rewrites":1,"mistakes":{},"apps":{"Mail":12}}"#.utf8)
+            let day = try? JSONDecoder().decode(DayStats.self, from: old)
+            check(day?.words == 12 && day?.categories.isEmpty == true && day?.apps["Mail"] == 12, "stats: older files still load")
+            let sn = [Snippet(code: ";sig", text: "Best regards,\nJaied")]
+            check(Autocomplete.snippetMatch("Thanks. ;sig", sn)?.text == "Best regards,\nJaied" && Autocomplete.snippetMatch("ba;sig", sn) == nil
+                  && Autocomplete.snippetMatch(";sig", sn)?.range == NSRange(location: 0, length: 4), "snippets: code at a word start is matched")
+            let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("inkwell-paths-\(UUID().uuidString)")
+            try? FileManager.default.createDirectory(at: tmp.appendingPathComponent("Documents"), withIntermediateDirectories: true)
+            try? FileManager.default.createDirectory(at: tmp.appendingPathComponent("Downloads"), withIntermediateDirectories: true)
+            try? Data().write(to: tmp.appendingPathComponent("notes.txt"))
+            let base = tmp.path + "/"
+            check(Autocomplete.pathCompletion("open " + base + "Docu") == "ments/" && Autocomplete.pathCompletion("open " + base + "no") == "tes.txt"
+                  && Autocomplete.pathCompletion("open " + base + "Do") == nil && Autocomplete.pathCompletion("see " + base + "zzz") == nil
+                  && Autocomplete.pathCompletion("no path here") == nil, "paths: names are finished from the disk, only when unambiguous")
+            try? FileManager.default.removeItem(at: tmp)
+            WritingMemory.shared.seedForTest(["Thanks for the quick turnaround on the invoice.", "Let's catch up after the design review tomorrow.", "The weather was lovely all weekend."])
+            check(WritingMemory.shared.similar(to: "Thanks for the invoice turnaround", force: true).first == "Thanks for the quick turnaround on the invoice."
+                  && WritingMemory.shared.similar(to: "Something unrelated entirely here", force: true).isEmpty, "memory: finds the user's similar sentences")
+            WritingMemory.shared.seedForTest([])
+            var ctx = Autocomplete.Context(app: "Mail", window: nil, field: nil, after: "")
+            ctx.memory = ["Thanks for the quick turnaround."]; ctx.clipboard = "Invoice 2291"
+            let req = Autocomplete.request(before: "Thanks for the", context: ctx, length: .phrase, tone: .natural, language: "English (US)")
+            check(req.contains("quick turnaround") && req.contains("Invoice 2291"), "suggestion: request carries writing memory and clipboard")
+            check(CorrectPrompt.system(languageName: "English (UK)", preferences: "Use British spelling.").contains("Use British spelling."), "engine: standing instructions reach the grammar prompt")
+        }
+        check(AppSettings.importData(Data("not a plist".utf8)) == nil
+              && AppSettings.importData((try? PropertyListSerialization.data(fromPropertyList: ["other": 1], format: .xml, options: 0)) ?? Data()) == nil, "backup: only Inkwell settings files are imported")
+        do {
+            Autocomplete.configureExtraKey(.leftShift, custom: .default)
+            let shift = Autocomplete.extraKey == 56 && Autocomplete.extraIsModifier
+            Autocomplete.configureExtraKey(.custom, custom: Shortcut(keyCode: 50, modifiers: UInt32(4096), key: "`"))
+            let custom = Autocomplete.extraKey == 50 && !Autocomplete.extraIsModifier && Autocomplete.extraMods == CGEventFlags.maskControl.rawValue
+            // A modifier as the accept key fires only when tapped alone while a suggestion shows.
+            Autocomplete.configureExtraKey(.leftShift, custom: .default)
+            Autocomplete.ghostVisible = true
+            _ = Autocomplete.modifierTapped(code: 56, down: true)
+            let alone = Autocomplete.modifierTapped(code: 56, down: false)
+            _ = Autocomplete.modifierTapped(code: 56, down: true)
+            Autocomplete.modifierArmed = false                       // what the tap does when a letter is typed
+            let withLetter = Autocomplete.modifierTapped(code: 56, down: false)
+            _ = Autocomplete.modifierTapped(code: 58, down: true)     // a different modifier
+            let otherKey = Autocomplete.modifierTapped(code: 58, down: false)
+            Autocomplete.ghostVisible = false
+            _ = Autocomplete.modifierTapped(code: 56, down: true)
+            let noGhost = Autocomplete.modifierTapped(code: 56, down: false)
+            check(alone && !withLetter && !otherKey && !noGhost, "suggestion: Shift accepts only when tapped on its own")
+            Autocomplete.configureExtraKey(.none, custom: .default)
+            check(shift && custom && Autocomplete.extraKey == -1, "suggestion: extra accept key is set up for the keyboard tap")
+            let s = AppSettings.shared
+            check(AppSettings.siteKey("WWW.Docs.Google.com") == "docs.google.com" && s.siteValue(["google.com": "formal"], host: "docs.google.com") == "formal"
+                  && s.siteValue(["google.com": "formal"], host: "notgoogle.com") == nil && s.siteValue(["google.com": "x"], host: nil) == nil, "sites: a setting covers the site and its subdomains only")
+            check(StatsRange.allCases.map(\.label) == ["Today", "7 days", "30 days", "All time"], "stats: all time is a range")
+            var old = DayStats(); old.words = 500
+            var recent = DayStats(); recent.words = 20
+            let kept = Stats.shared.days
+            Stats.shared.preview([Stats.key(Date().addingTimeInterval(-400 * 86_400)): old, Stats.key(Date()): recent])
+            let all = Stats.shared.summary(.all).total.words, month = Stats.shared.summary(.month).total.words
+            Stats.shared.preview(kept)
+            check(all == 520 && month == 20, "stats: all time counts every day ever recorded")
+        }
+        do {
+            let en = WritingLanguage.all.first { $0.code == "en-US" } ?? WritingLanguage.all[0]
+            if let es = WritingLanguage.all.first(where: { $0.code.hasPrefix("es") }) {
+                let f = Autocomplete.foreignWord("Could you pass me the cuchara ", main: en, other: es)
+                check(f?.word == "cuchara" && Autocomplete.foreignWord("Could you pass me the spoon ", main: en, other: es) == nil
+                      && Autocomplete.foreignWord("Could you pass me the cuchara", main: en, other: es) == nil
+                      && Autocomplete.foreignWord("Hola Pedro ", main: en, other: es) == nil, "other language: a foreign word is spotted, English words and names are not")
+            }
+            check(FixHistory.sortSchema["required"] as? [String] == ["topic"] && AIPurpose.explain.isFast && !AIPurpose.chat.isFast, "models: explanations use the fast model")
+        }
+        check(FieldButtonController.origin(for: CGRect(x: 100, y: 200, width: 600, height: 300)) == CGPoint(x: 668, y: 205)
+              && FieldButtonController.origin(for: CGRect(x: 0, y: 0, width: 120, height: 300)) == nil
+              && FieldButtonController.origin(for: CGRect(x: 0, y: 0, width: 600, height: 22)) == nil, "button: sits in the field's corner, not in fields too small for it")
+        do {
+            let codes = WritingLanguage.all.map(\.code)
+            check(Set(codes).count == codes.count && codes.count >= 60 && Set(codes.map { String($0.split(separator: "-")[0]) }).count >= 36
+                  && WritingLanguage.all.contains { $0.code == "de-CH" } && WritingLanguage.all.contains { $0.code == "es" }, "languages: 36 or more, with regional types, old codes kept")
+            let ja = CorrectPrompt.spacelessIssues(from: "私は昨日学校に行きます。", to: "私は昨日学校に行きました。")
+            check(EvalSet.apply(ja, to: "私は昨日学校に行きます。") == "私は昨日学校に行きました。" && !ja.isEmpty
+                  && CorrectPrompt.spacelessIssues(from: "谢谢你的帮助。", to: "谢谢你的帮助。").isEmpty
+                  && CorrectPrompt.spacelessIssues(from: "我昨天去学校了了。", to: "今天天气非常好我们出去玩吧。").isEmpty, "languages: Chinese and Japanese changes are found by character")
+            check(TextTools.spelling("Dobrý deň, ako sa máte?", language: "", ignored: []).isEmpty
+                  && WritingLanguage.all.first { $0.code == "zh-Hans" }?.isSpaceless == true && WritingLanguage.all.first { $0.code == "de" }?.isSpaceless == false, "languages: no dictionary means no spelling flags")
         }
         check(Autocomplete.firstWord(of: " quick brown") == " quick" && Autocomplete.firstWord(of: "s, then") == "s,", "suggestion: first word")
         check(Autocomplete.worthSuggesting("Hello, I am writing") && !Autocomplete.worthSuggesting("Hi") && !Autocomplete.worthSuggesting("Some text here\n"), "suggestion: when to suggest")

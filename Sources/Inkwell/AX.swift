@@ -205,6 +205,34 @@ enum AX {
     // MARK: Writing
 
     @discardableResult
+    /// Text shown in the same window as `el`, in reading order and without `el`'s own text: the conversation or email
+    /// being answered. Only read when the user turned on screen context. Capped in size and in elements visited, so a
+    /// huge page can't stall typing.
+    static func screenContext(around el: AXUIElement, maxChars: Int = 1500) -> String {
+        guard let window = element(el, kAXWindowAttribute as String) else { return "" }
+        var out: [String] = []
+        var visited = 0
+        var seen = Set<String>()
+        func walk(_ e: AXUIElement, depth: Int) {
+            guard visited < 500, depth < 40 else { return }
+            visited += 1
+            if CFEqual(e, el) { return }
+            let r = role(e)
+            if r == kAXStaticTextRole as String || r == "AXHeading" {
+                let t = (string(e, kAXValueAttribute as String) ?? string(e, kAXTitleAttribute as String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                if t.count >= 2, seen.insert(t).inserted { out.append(t) }
+                return
+            }
+            // Buttons, menus, toolbars and other fields are chrome or private, not conversation.
+            if [kAXButtonRole, kAXMenuBarRole, kAXMenuRole, kAXToolbarRole, kAXTextFieldRole, kAXTextAreaRole, kAXPopUpButtonRole, kAXTabGroupRole, kAXImageRole, "AXSecureTextField"]
+                .contains(where: { ($0 as String) == r }) { return }
+            for c in (raw(e, kAXChildrenAttribute as String) as? [AXUIElement]) ?? [] { walk(c, depth: depth + 1) }
+        }
+        walk(window, depth: 0)
+        // The newest text is at the end, next to the field.
+        return String(out.joined(separator: "\n").suffix(maxChars))
+    }
+
     static func setSelectedRange(_ el: AXUIElement, _ range: NSRange) -> Bool {
         var cf = CFRange(location: range.location, length: range.length)
         guard let v = AXValueCreate(.cfRange, &cf) else { return false }
@@ -221,17 +249,28 @@ enum AX {
     private static var prepared = Set<pid_t>()
 
     /// Chromium and Electron apps (Chrome, Slack, Discord, VS Code…) only build their accessibility tree when asked.
+    private static let chromium = ["com.google.Chrome", "com.google.Chrome.beta", "com.brave.Browser", "com.microsoft.edgemac",
+                                   "company.thebrowser.Browser", "com.vivaldi.Vivaldi", "com.operasoftware.Opera"]
+
     static func prepare(app: NSRunningApplication) {
         let pid = app.processIdentifier
         guard !prepared.contains(pid) else { return }
         prepared.insert(pid)
         let appEl = AXUIElementCreateApplication(pid)
         AXUIElementSetAttributeValue(appEl, "AXManualAccessibility" as CFString, kCFBooleanTrue)
-        let chromium = ["com.google.Chrome", "com.google.Chrome.beta", "com.brave.Browser", "com.microsoft.edgemac",
-                        "company.thebrowser.Browser", "com.vivaldi.Vivaldi", "com.operasoftware.Opera"]
         if let id = app.bundleIdentifier, chromium.contains(id) {
             AXUIElementSetAttributeValue(appEl, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
         }
+    }
+
+    /// Chromium browsers only expose page text with "enhanced user interface" on, but while it is on, window managers
+    /// (Rectangle, Magnet, Stage Manager moves) animate that browser's windows slowly. So it is on only while the
+    /// browser is in front, and off again the moment the user switches away, which is when windows get moved.
+    static func release(app: NSRunningApplication) {
+        let pid = app.processIdentifier
+        guard prepared.contains(pid), let id = app.bundleIdentifier, chromium.contains(id) else { return }
+        prepared.remove(pid)
+        AXUIElementSetAttributeValue(AXUIElementCreateApplication(pid), "AXEnhancedUserInterface" as CFString, kCFBooleanFalse)
     }
 }
 

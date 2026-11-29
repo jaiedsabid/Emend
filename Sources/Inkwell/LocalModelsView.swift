@@ -37,6 +37,19 @@ struct LocalModelsSection: View {
             ForEach(LocalModel.catalog) { m in card(m) }
         }
 
+        // A model per task, once more than one is downloaded.
+        if store.installed.count > 1 {
+            Section {
+                taskPicker("Next-word suggestions", selection: $settings.suggestionModelID)
+                taskPicker("Rewrites and alternatives", selection: $settings.rewriteModelID)
+                taskPicker("Explanations", selection: $settings.explainModelID)
+            } header: {
+                Text("A model for each task")
+            } footer: {
+                Text("Checking and explanations use the model you picked above. A small, fast model suits suggestions; a larger one writes better rewrites. Two models loaded at once use more memory.")
+            }
+        }
+
         Section {
             ForEach(settings.customModels) { m in card(m) }
             HStack {
@@ -153,6 +166,15 @@ struct LocalModelsSection: View {
         hfResults = []
         hfInput = ""
         store.download(m)
+    }
+}
+
+extension LocalModelsSection {
+    func taskPicker(_ title: String, selection: Binding<String>) -> some View {
+        Picker(title, selection: selection) {
+            Text("Same as checking").tag("")
+            ForEach(ModelStore.shared.allModels.filter { ModelStore.shared.installed.contains($0.id) }) { m in Text(m.name).tag(m.id) }
+        }
     }
 }
 

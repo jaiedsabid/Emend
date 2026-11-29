@@ -13,6 +13,8 @@ final class ChatModel: ObservableObject {
         var instruction: String? = nil
         /// A reply to the selected text rather than a new version of it.
         var isReply = false
+        /// The result is a list of replacements to pick from, one per line.
+        var isAlternatives = false
         var result: String?
         var error: String?
         var sent: String { instruction ?? prompt }
@@ -28,9 +30,27 @@ final class ChatModel: ObservableObject {
     var element: AXUIElement?
     var range: NSRange?
     var app: NSRunningApplication?
+    /// The website being written on, for its instructions.
+    var host: String?
     var sourceEditable = true
 
     var latestResult: String? { turns.last?.result }
+    /// Picks one of the offered alternatives as the result to accept.
+    func choose(_ alternative: String) {
+        guard !turns.isEmpty else { return }
+        turns[turns.count - 1].result = alternative
+        turns[turns.count - 1].isAlternatives = false
+    }
+
+    /// The lines of an alternatives reply, without bullets or numbering.
+    static func alternatives(from reply: String) -> [String] {
+        var seen = Set<String>()
+        return reply.split(separator: "\n").map {
+            $0.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: #"^([-•*]|\d+[.)])\s*"#, with: "", options: .regularExpression)
+                .trimmingCharacters(in: CharacterSet(charactersIn: "\"“” "))
+        }.filter { !$0.isEmpty && $0.count < 80 && seen.insert($0.lowercased()).inserted }.prefix(8).map { $0 }
+    }
+
     /// Accept copies instead of replacing: for replies, and text Inkwell can't edit.
     var acceptCopies: Bool { turns.contains(where: \.isReply) || (!isWriteMode && !sourceEditable) }
     var isWriteMode: Bool { source.isEmpty }
@@ -39,7 +59,7 @@ final class ChatModel: ObservableObject {
     func reset() {
         task?.cancel()
         source = ""; turns = []; input = ""; loading = false; sourceExpanded = false
-        element = nil; range = nil; app = nil; sourceEditable = true
+        element = nil; range = nil; app = nil; host = nil; sourceEditable = true
     }
 
     func send(_ text: String? = nil) {
@@ -52,7 +72,7 @@ final class ChatModel: ObservableObject {
 
     func send(_ action: QuickAction) {
         guard !loading else { return }
-        turns.append(Turn(prompt: action.title, instruction: action.instruction, isReply: action.isReply))
+        turns.append(Turn(prompt: action.title, instruction: action.instruction, isReply: action.isReply, isAlternatives: action.isAlternatives))
         run()
     }
 
@@ -70,7 +90,11 @@ final class ChatModel: ObservableObject {
             return
         }
         let s = AppSettings.shared
-        let system = ChatPrompt.system(tone: s.tone(for: app?.bundleIdentifier), language: s.language.name, writeMode: isWriteMode)
+        var system = ChatPrompt.system(tone: s.tone(for: app?.bundleIdentifier), language: s.language.name, writeMode: isWriteMode)
+        let standing = s.standingInstructions(bundleID: app?.bundleIdentifier, host: host)
+        if !standing.isEmpty {
+            system += "\n\nThe user's standing instructions (follow them unless the request says otherwise): \(standing)"
+        }
         let messages = ChatPrompt.messages(source: source, turns: turns)
         loading = true
         task = Task { [weak self] in
@@ -242,8 +266,17 @@ struct ChatView: View {
             }
             if let result = turn.result {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(result).font(.body).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                    if isLast {
+                    if turn.isAlternatives, isLast {
+                        // Pick one: it replaces the selected words.
+                        FlowChips(items: ChatModel.alternatives(from: result)) { pick in model.choose(pick); accept() }
+                    } else {
+                        if turn.prompt.hasPrefix("Translate") {
+                            Label("Translation preview · your original stays above until you accept", systemImage: "globe")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Text(result).font(.body).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    }
+                    if isLast, !turn.isAlternatives {
                         HStack(spacing: 8) {
                             Button(action: accept) {
                                 if model.acceptCopies {
@@ -261,8 +294,12 @@ struct ChatView: View {
                                 } label: { Label("Copy", systemImage: "doc.on.doc") }
                                 .buttonStyle(SecondaryButtonStyle())
                             }
+                            ReadAloudButton(text: result)
+                            Button { model.retry() } label: { Image(systemName: "arrow.clockwise") }
+                                .buttonStyle(SecondaryButtonStyle()).help("Try again for a different version").accessibilityLabel("Refresh")
+                            Button("Discard", action: close)
+                                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(.secondary).help("Close without changing your text")
                             Spacer()
-                            Text("Not quite? Type a change below.").font(.caption).foregroundStyle(.tertiary)
                         }
                     }
                 }
@@ -292,9 +329,11 @@ struct ChatView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 if !model.isWriteMode && model.turns.isEmpty {
+                    // A word or short phrase: offer other ways to say it.
+                    if model.source.split(separator: " ").count <= 5 { chip(QuickAction.alternatives) }
                     chip(QuickAction.reply)
                 }
-                ForEach(QuickAction.all) { chip($0) }
+                ForEach(QuickAction.all.filter { !settings.hiddenActions.contains($0.title) }) { chip($0) }
                 Menu {
                     let main = settings.language
                     Button("\(main.name)") { model.send(QuickAction.translate(to: main.name)) }
@@ -376,6 +415,7 @@ final class ChatController {
         let front = NSWorkspace.shared.frontmostApplication
         model.reset()
         model.app = front
+        model.host = Coordinator.shared.host
         let el = AX.focusedElement()
         var anchor: CGRect?
         Task {
@@ -411,11 +451,13 @@ final class ChatController {
     }
 
     func close() {
+        Speaker.shared.stop()
         model.reset()
         panel.orderOut(nil)
     }
 
     private func accept() {
+        Speaker.shared.stop()
         guard let result = model.latestResult else { return }
         let el = model.element, range = model.range, source = model.source, app = model.app
         let editable = model.sourceEditable && !model.acceptCopies
@@ -451,7 +493,13 @@ struct QuickAction: Identifiable {
     var symbol: String
     var instruction: String
     var isReply = false
+    var isAlternatives = false
     var id: String { title }
+
+    static let alternatives = QuickAction(
+        title: "Alternatives", symbol: "arrow.triangle.branch",
+        instruction: "Give 6 other words or short phrases that could replace the selected text with the same meaning and the same grammatical form, most natural first. One per line, nothing else: no numbers, no explanations.",
+        isAlternatives: true)
 
     static let reply = QuickAction(
         title: "Draft a reply", symbol: "arrowshape.turn.up.left",
@@ -472,4 +520,27 @@ struct QuickAction: Identifiable {
         .init(title: "Professional", symbol: "briefcase", instruction: "Make it more professional and polished."),
         .init(title: "Confident", symbol: "bolt", instruction: "Make it sound more confident and direct. Remove hedging."),
     ]
+}
+
+/// Wrapping row of tappable chips.
+struct FlowChips: View {
+    var items: [String]
+    var pick: (String) -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(stride(from: 0, to: items.count, by: 3)), id: \.self) { i in
+                HStack(spacing: 6) {
+                    ForEach(items[i..<min(i + 3, items.count)], id: \.self) { item in
+                        Button { pick(item) } label: {
+                            Text(item).font(.callout).lineLimit(1)
+                                .padding(.horizontal, 10).padding(.vertical, 5)
+                                .background(Theme.accent.opacity(0.14), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            if items.isEmpty { Text("No alternatives found.").foregroundStyle(.secondary) }
+        }
+    }
 }

@@ -81,6 +81,7 @@ struct MenuContent: View {
                     appCard
                     writingCard
                     improveButton.padding(.top, 2)
+                    editorButton.padding(.top, -4)
                 }
                 .padding(.horizontal, 14).padding(.bottom, 12)
             }
@@ -132,6 +133,7 @@ struct MenuContent: View {
             case .checking: return ("Checking in \(app)…", .green)
             case .error: return ("AI unavailable · spelling only", .orange)
             case .needsSetup: return ("Spelling only in \(app)", .orange)
+            case .modelTooSmall: return ("Spelling only · model too small for grammar", .orange)
             case .idle:
                 let n = checker.issues.count
                 return (n == 0 ? "All good in \(app)" : "\(n) suggestion\(n == 1 ? "" : "s") in \(app)", n == 0 ? .green : Color(nsColor: Theme.red))
@@ -187,6 +189,11 @@ struct MenuContent: View {
                           text: "\(other) may also use \(settings.hotkey.label). If Improve selected text doesn't open, pick another shortcut.",
                           button: "Change", dismiss: { hotkey.dismissClash(other) }) {
                 closeMenu(); AppDelegate.shared?.showSettings(.general)
+            }
+        }
+        if checker.status == .modelTooSmall {
+            return Notice(symbol: "cpu", color: .orange, text: "This model is too small to check grammar. Pick Gemma 4 E2B or larger.", button: "Choose") {
+                closeMenu(); AppDelegate.shared?.showSettings(.ai)
             }
         }
         if !AI.isConfigured {
@@ -276,7 +283,25 @@ struct MenuContent: View {
             RowDivider()
             Row {
                 Text("Suggest next words").foregroundStyle(.secondary)
+                if settings.autocomplete, settings.suggestionsPaused, let until = settings.suggestionsPausedUntil {
+                    Text(until == .distantFuture ? "paused" : "paused until \(until.formatted(date: .omitted, time: .shortened))").font(.system(size: 11)).foregroundStyle(.orange)
+                }
             } trailing: {
+                if settings.autocomplete {
+                    Menu {
+                        if settings.suggestionsPaused {
+                            Button("Resume now") { settings.suggestionsPausedUntil = nil }
+                        } else {
+                            Button("Pause for 15 minutes") { settings.suggestionsPausedUntil = Date().addingTimeInterval(900) }
+                            Button("Pause for 1 hour") { settings.suggestionsPausedUntil = Date().addingTimeInterval(3600) }
+                            Button("Pause until I resume") { settings.suggestionsPausedUntil = .distantFuture }
+                        }
+                    } label: {
+                        Image(systemName: settings.suggestionsPaused ? "play.circle" : "pause.circle").foregroundStyle(.secondary)
+                    }
+                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+                    .accessibilityLabel(settings.suggestionsPaused ? "Resume suggestions" : "Pause suggestions")
+                }
                 Toggle("Suggest next words", isOn: $settings.autocomplete).toggleStyle(.switch).labelsHidden().controlSize(.mini)
             }
         }
@@ -335,6 +360,24 @@ struct MenuContent: View {
         .buttonStyle(PrimaryButtonStyle(fullWidth: true))
         .accessibilityLabel("Improve selected text")
         .accessibilityHint("Shortcut \(settings.hotkey.label)")
+    }
+
+    /// For apps where Inkwell can't draw its lines: check the text in Inkwell's own window.
+    private var editorButton: some View {
+        Button { closeMenu(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { EditorController.shared.open() } } label: {
+            HStack {
+                Image(systemName: "square.and.pencil")
+                Text("Open the editor")
+                Spacer()
+                Text(settings.editorHotkey.label).font(.system(size: 11, weight: .medium)).opacity(0.6)
+            }
+            .font(.system(size: 12.5))
+            .padding(.horizontal, 10).frame(minHeight: 30)
+            .background(Card())
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Open the editor")
     }
 
     // MARK: Footer

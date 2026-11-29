@@ -25,13 +25,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if CommandLine.arguments.contains("--selftest") { exit(SelfTest.run() ? 0 : 1) }
         if let i = CommandLine.arguments.firstIndex(of: "--localtest"), i + 1 < CommandLine.arguments.count {
             let id = CommandLine.arguments[i + 1]
-            Task { let ok = await SelfTest.localTest(id); LlamaEngine.shared.shutdown(); exit(ok ? 0 : 1) }; return
+            Task { let ok = await SelfTest.localTest(id); LlamaEngine.shutdownAll(); exit(ok ? 0 : 1) }; return
         }
         if let i = CommandLine.arguments.firstIndex(of: "--models"), i + 1 < CommandLine.arguments.count, let p = Provider(rawValue: CommandLine.arguments[i + 1]) {
             Task {
                 let list = await ModelLister.fetch(p, key: Keychain.get(p), ollamaURL: AppSettings.shared.ollamaURL)
                 print("\(p.label): \(list.count) models"); list.prefix(8).forEach { print("  \($0)") }
                 exit(0)
+            }
+            return
+        }
+        if let i = CommandLine.arguments.firstIndex(of: "--evaltest"), i + 1 < CommandLine.arguments.count {
+            // Scores the grammar pipeline on EvalSet: a local model id, or "configured" for the engine set in Settings.
+            let id = CommandLine.arguments[i + 1]
+            Task {
+                var client: LLMClient?
+                if id == "configured" { client = try? AI.client() }
+                else if let m = ModelStore.shared.model(id), ModelStore.shared.installed.contains(id) { client = LocalClient(model: m, path: ModelStore.shared.path(m).path) }
+                guard let client else { print("No such installed model: \(id)"); exit(1) }
+                let r = await EvalSet.run(client)
+                var ok = r.fixed >= 0.85 && r.kept >= 0.95
+                if let local = client as? LocalClient {
+                    let sug = await EvalSet.runSuggestions(path: local.path)
+                    ok = ok && sug.right >= 0.8
+                }
+                do {
+                    ok = await EvalSet.runForeign(client) >= 0.8 && ok
+                    // Reported, not required: small models are weaker outside English.
+                    _ = await EvalSet.runMultilingual(client)
+                }
+                LlamaEngine.shutdownAll()
+                exit(ok ? 0 : 2)
             }
             return
         }
@@ -47,6 +71,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Coordinator.shared.start()
         Hotkey.shared.action = { ChatController.shared.open() }
         settings.$hotkey.sink { Hotkey.shared.register($0) }.store(in: &bag)
+        Hotkey.editor.action = { EditorController.shared.open() }
+        settings.$editorHotkey.sink { Hotkey.editor.register($0) }.store(in: &bag)
 
         // Clear an expired pause so the menu bar icon updates.
         pauseTimer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { _ in
@@ -61,7 +87,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        LlamaEngine.shared.shutdown()
+        LlamaEngine.shutdownAll()
         Stats.shared.save()
     }
 

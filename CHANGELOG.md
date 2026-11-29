@@ -4,6 +4,56 @@ All notable changes to Inkwell are listed here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Changed
+
+- **New grammar engine.** The AI now returns each sentence corrected and Inkwell works out what changed, instead of asking the AI to list problems. Small local models are far more accurate this way: on the built-in test set Gemma 4 E2B fixes 95% of mistakes and leaves every correct sentence alone.
+- A correct word is never swapped for a synonym, a rewrite is never shown as a correction, and a sentence you already fixed isn't checked again.
+- **The suggestion card shows the whole sentence** with every fix in it. Tab accepts (all the fixes in the sentence, or the one), Esc ignores, and "This one" applies a single fix.
+- Explanations are on request: click **Explain** on a fix. Checks are faster because the reason is no longer written for every fix.
+- "Suggest clearer sentences" (blue lines) is now a setting, off by default, so Inkwell marks mistakes only unless you ask for more.
+- Check speed is a simple choice: Fast, Balanced or Relaxed.
+- Local models under about 1.5 GB (such as Llama 3.2 1B) no longer check grammar, because they invent mistakes. They still do next-word suggestions, and Inkwell tells you to pick a larger model.
+
+### Fixed
+
+- Chromium browsers (Chrome, Brave, Edge, Arc, Vivaldi, Opera) no longer animate slowly with window managers such as Rectangle while Inkwell runs: the accessibility mode Inkwell needs is on only while the browser is in front.
+
+### Added
+
+- **Suggestions that know what you're replying to.** With "Use the conversation on screen" on (off by default), next-word suggestions read the text shown in the same window, such as the message above your reply.
+- **Choose your keys and length.** Pick what Tab and → accept (everything, one word or nothing), and the longest suggestion: 1, 2, 4, 7, 10 or 15 words. The gray text shows the key that accepts it.
+- **Spelling fix as a suggestion.** After a misspelled word and a space, the suggestion is its right spelling; Tab swaps it in.
+- **Instructions per app** in Settings → Apps & Websites (•••), used for rewrites and for suggestions with a cloud or Apple model.
+- **Pause suggestions only** for 15 minutes or 1 hour from the menu bar.
+- **Editor window** (⌃⌥ Space, or "Open the editor" in the menu): check and fix text from apps where Inkwell can't show its lines. It opens with your selection or the whole field; ⌘↩ puts the result back, ⇧⌘↩ copies it.
+- **Alternatives.** Select a word or short phrase, press ⌥ Space and choose Alternatives to pick another way to say it.
+- **Refresh and Discard** in the Improve panel: try again for a different version, or close without changing your text.
+- **Per-app switches** for grammar and for next-word suggestions (Settings → Apps & Websites → •••), so one can be off while the other stays on.
+- **Fix history** (off by default): the fixes you accept, with a few words around them, encrypted on your Mac. Search it, filter by topic, and choose to keep entries for 7 days, 30 days or without limit.
+- **Practice** from your own mistakes: "which is right?" questions made from your history.
+- **Stats by topic:** Grammar, Spelling & punctuation, Sentence structure, Wording & clarity, Other.
+- **Learn how I write** (off by default): Inkwell remembers sentences you finish, encrypted on your Mac, so suggestions sound like you. Turning it off forgets them.
+- **Snippets:** type a short code such as `;sig` and Tab swaps in your saved text.
+- **File path completion** after `~/` or `/`, and **clipboard context** for suggestions (both off by default).
+- **Your instructions** for every app (Settings → Writing), used by checks, rewrites and suggestions.
+- **A model for each task:** with more than one local model downloaded, pick one for suggestions and one for rewrites.
+- **Read aloud** in the Improve panel and the editor.
+- **Export and import settings** to move them to another Mac (API keys are not included).
+- The download opens in a window that shows where to drag Inkwell.
+- **Another accept key** for suggestions: Left Shift, Option or Control (tapped on their own), Return, Space or a custom shortcut, one word per press.
+- **Explain in** any language: explanations can use a different language from the one you write in.
+- **Websites** get their own row in Settings → Apps & Websites, with instructions per website and a switch to turn Inkwell off there.
+- **Learn from what I write here:** a switch per app and per website for the writing memory.
+- **Pause suggestions until I resume,** an **All time** range in the stats, and switches to hide built-in actions from the Improve panel.
+- **My other language:** type a word in your other language mid-sentence and Inkwell offers it in the language you're writing ("pass me the cuchara" → spoon). Tab swaps it in.
+- **Run suggestions on a local model** while a cloud or Apple AI does the checks and rewrites: faster, and what you type as you go stays on your Mac.
+- **A model for explanations** as well as for suggestions and for rewrites and alternatives.
+- **Sort with AI** in the fix history: your AI puts rewordings and rewrites into the right topic. The stats also show how many accepted changes were to wording that was already correct.
+- **Inkwell button in text fields** (off by default, Settings → General): a small button in the corner of the field you're typing in, to rewrite, translate, open the editor or pause with a click. Hide it per app from its menu.
+- **41 languages in 63 regional varieties** (up from 19), including Swiss and Austrian German, Canadian French, Mexican Spanish, Chinese, Japanese, Korean, Arabic, Hebrew and Hindi. Chinese, Japanese and Thai changes are found character by character.
+- **Quoted email text is skipped.** In a reply, Inkwell checks what you wrote, not the message below "On … wrote:", a forwarded-message line, an Outlook header block or ">" lines.
+- `--evaltest MODEL_ID` scores the grammar engine on 90 sentences with known answers, and next-word suggestions on 26 cases.
+
 ## [0.2.0] - 2026-11-23
 
 ### Added

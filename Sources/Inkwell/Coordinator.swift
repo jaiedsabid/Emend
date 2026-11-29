@@ -59,6 +59,8 @@ final class Coordinator: ObservableObject {
                 Toast.shared.show("\(kind.label) checks are off. Turn them back on in Settings → Writing.", duration: 4)
             },
             fixAll: { [weak self] in self?.fixAll() },
+            acceptMany: { [weak self] list in self?.acceptMany(list) },
+            explain: { [weak self] issue in self?.explain(issue) },
             addWord: { [weak self] word in
                 AppSettings.shared.addToDictionary(word)
                 self?.card.hide()
@@ -75,6 +77,10 @@ final class Coordinator: ObservableObject {
                 // Opening the card's own menu can bring Inkwell forward; that isn't leaving the card.
                 if app?.processIdentifier != ProcessInfo.processInfo.processIdentifier { self?.card.hide() }
             }
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didDeactivateApplicationNotification, object: nil, queue: .main) { note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            MainActor.assumeIsolated { if let app { AX.release(app: app) } }
         }
         checker.$issues.sink { [weak self] issues in
             DispatchQueue.main.async {
@@ -93,8 +99,13 @@ final class Coordinator: ObservableObject {
             .sink { [weak self] in DispatchQueue.main.async { self?.checker.invalidate() } }.store(in: &bag)
         Publishers.Merge(settings.$ignoredSuggestions.dropFirst().map { _ in () }, settings.$disabledKinds.dropFirst().map { _ in () })
             .sink { [weak self] in DispatchQueue.main.async { self?.checker.recompute() } }.store(in: &bag)
+        // A different AI gives different answers (and a bigger local model may now be able to check grammar).
+        Publishers.Merge3(settings.$fluency.dropFirst().map { _ in () }, settings.$engine.dropFirst().map { _ in () },
+                          settings.$localModelID.dropFirst().map { _ in () })
+            .sink { [weak self] in DispatchQueue.main.async { self?.checker.invalidate() } }.store(in: &bag)
         settings.$customTones.dropFirst().sink { [weak self] _ in DispatchQueue.main.async { self?.checker.invalidate() } }.store(in: &bag)
-        Publishers.Merge(settings.$disabledApps.dropFirst().map { _ in () }, settings.$disabledSites.dropFirst().map { _ in () })
+        Publishers.Merge4(settings.$disabledApps.dropFirst().map { _ in () }, settings.$disabledSites.dropFirst().map { _ in () },
+                          settings.$noGrammarApps.dropFirst().map { _ in () }, settings.$noSuggestionApps.dropFirst().map { _ in () })
             .sink { [weak self] in DispatchQueue.main.async { self?.refreshNow() } }.store(in: &bag)
         installMouseMonitors()
     }
@@ -148,6 +159,7 @@ final class Coordinator: ObservableObject {
 
         let appName = front.localizedName ?? "this app"
         if element == nil || !CFEqual(element!, el) {
+            if let written = lastValue { WritingMemory.shared.learn(written, bundleID: frontApp?.bundleIdentifier, host: host) }
             element = el
             lastValue = nil
             let h = AX.pageURL(el)?.host
@@ -180,9 +192,13 @@ final class Coordinator: ObservableObject {
                 Stats.shared.wordsWritten(added, app: front.localizedName)
             }
             lastWordCount = words
-            checker.textChanged(value, cursor: AX.selectedRange(el)?.location)
+            // Grammar can be off in this app while suggestions stay on.
+            if settings.noGrammarApps.contains(front.bundleIdentifier ?? "") { checker.reset() }
+            else { checker.textChanged(value, cursor: AX.selectedRange(el)?.location) }
         }
-        Autocomplete.shared.update(element: el, value: value, selection: AX.selectedRange(el))
+        if settings.noSuggestionApps.contains(front.bundleIdentifier ?? "") { Autocomplete.shared.dismiss(reset: true) }
+        else { Autocomplete.shared.update(element: el, value: value, selection: AX.selectedRange(el)) }
+        FieldButtonController.shared.update(field: AX.frame(el)?.flippedToCocoa, bundleID: front.bundleIdentifier)
         // Positions move when the field scrolls or the window moves, so re-measure regularly.
         if checker.issues.count <= 30 || tickCount % 4 == 0 { layout() }
     }
@@ -197,6 +213,9 @@ final class Coordinator: ObservableObject {
     }
 
     private func stopChecking() {
+        FieldButtonController.shared.hide()
+        // Leaving a field: what was written there can teach the writing memory (only if the user turned it on).
+        if let written = lastValue { WritingMemory.shared.learn(written, bundleID: frontApp?.bundleIdentifier, host: host) }
         Autocomplete.shared.dismiss(reset: true)
         if lastValue != nil { lastValue = nil; checker.reset() }
         overlay.clear()
@@ -357,7 +376,51 @@ final class Coordinator: ObservableObject {
         let anchor = overlay.segments.filter { $0.issueID == id }.map(\.rect).reduce(CGRect.null) { $0.union($1) }
         guard !anchor.isNull else { return }
         prepareCard()
-        card.show([issues[idx]], anchor: anchor)
+        // The card shows the whole sentence with all of its fixes; the hovered one is selected.
+        let group = checker.sentenceFixes(for: issues[idx])
+        card.model.sentence = group.sentence
+        card.show(group.issues, start: group.issues.firstIndex(where: { $0.id == id }) ?? 0, anchor: anchor)
+    }
+
+    // MARK: Card keys (Tab accepts, Esc ignores) — called from the keyboard tap while the card is showing
+
+    func cardAcceptKey() {
+        guard card.isVisible, let current = card.model.current else { return }
+        if card.model.issues.count > 1, !current.kind.isSentenceLevel { acceptMany(card.model.issues) } else { accept(current) }
+    }
+
+    func cardDismissKey() {
+        guard card.isVisible, let current = card.model.current else { return }
+        dismiss(current)
+    }
+
+    func explain(_ issue: Issue) {
+        guard card.model.explaining != issue.id else { return }
+        card.model.explaining = issue.id
+        Task {
+            let text = await checker.explain(issue)
+            card.model.explanations[issue.id] = text ?? "Couldn't get an explanation right now."
+            if card.model.explaining == issue.id { card.model.explaining = nil }
+            card.refit()
+        }
+    }
+
+    /// Applies several fixes (one sentence's worth), last to first so earlier ranges stay valid.
+    func acceptMany(_ list: [Issue]) {
+        guard let el = element else { return }
+        card.hide()
+        let anchor = card.anchor
+        let fixes = list.sorted { $0.range.location > $1.range.location }
+        Task {
+            var applied: [Issue] = []
+            for f in fixes where await Replacer.replace(in: el, range: f.range, expected: f.original, with: f.replacement) != .failed {
+                applied.append(f)
+                Stats.shared.fixed(f)
+            }
+            checker.didAccept(applied)
+            if !applied.isEmpty { offerUndo(applied, in: el, near: anchor) }
+            refreshNow()
+        }
     }
 
     private func prepareCard() {
@@ -380,6 +443,7 @@ final class Coordinator: ObservableObject {
                 Toast.shared.show("Couldn't edit this field. Suggestion copied, paste with ⌘V.", near: anchor)
             } else {
                 Stats.shared.fixed(issue)
+                checker.didAccept([issue])
                 offerUndo([issue], in: el, near: anchor)
             }
             refreshNow()
@@ -398,6 +462,7 @@ final class Coordinator: ObservableObject {
                 applied.append(f)
                 Stats.shared.fixed(f)
             }
+            checker.didAccept(applied)
             if !applied.isEmpty { offerUndo(applied, in: el, near: anchor) }
             refreshNow()
         }

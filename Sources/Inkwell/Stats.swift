@@ -9,6 +9,22 @@ struct DayStats: Codable, Equatable {
     var rewrites = 0                    // chat results accepted
     var mistakes: [String: Int] = [:]   // "original → fix" for accepted spelling/grammar fixes
     var apps: [String: Int] = [:]       // words by app name
+    var categories: [String: Int] = [:] // accepted fixes by FixCategory
+
+    init() {}
+
+    /// Older files don't have every field: missing ones start empty.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        words = try c.decodeIfPresent(Int.self, forKey: .words) ?? 0
+        found = try c.decodeIfPresent([String: Int].self, forKey: .found) ?? [:]
+        fixed = try c.decodeIfPresent([String: Int].self, forKey: .fixed) ?? [:]
+        dismissed = try c.decodeIfPresent(Int.self, forKey: .dismissed) ?? 0
+        rewrites = try c.decodeIfPresent(Int.self, forKey: .rewrites) ?? 0
+        mistakes = try c.decodeIfPresent([String: Int].self, forKey: .mistakes) ?? [:]
+        apps = try c.decodeIfPresent([String: Int].self, forKey: .apps) ?? [:]
+        categories = try c.decodeIfPresent([String: Int].self, forKey: .categories) ?? [:]
+    }
 
     var fixedTotal: Int { fixed.values.reduce(0, +) }
     var foundTotal: Int { found.values.reduce(0, +) }
@@ -19,14 +35,16 @@ struct DayStats: Codable, Equatable {
         fixed.merge(o.fixed, uniquingKeysWith: +)
         mistakes.merge(o.mistakes, uniquingKeysWith: +)
         apps.merge(o.apps, uniquingKeysWith: +)
+        categories.merge(o.categories, uniquingKeysWith: +)
     }
 }
 
 enum StatsRange: String, CaseIterable, Identifiable {
-    case day, week, month
+    case day, week, month, all
     var id: String { rawValue }
-    var label: String { switch self { case .day: "Today"; case .week: "7 days"; case .month: "30 days" } }
-    var days: Int { switch self { case .day: 1; case .week: 7; case .month: 30 } }
+    var label: String { switch self { case .day: "Today"; case .week: "7 days"; case .month: "30 days"; case .all: "All time" } }
+    /// Days shown in the chart (all time shows the last 90).
+    var days: Int { switch self { case .day: 1; case .week: 7; case .month: 30; case .all: 90 } }
 }
 
 struct StatsSummary {
@@ -82,8 +100,10 @@ final class Stats: ObservableObject {
     func found(_ kind: IssueKind) { record { $0.found[kind.rawValue, default: 0] += 1 } }
 
     func fixed(_ issue: Issue) {
+        FixHistory.shared.add(issue, app: Coordinator.shared.frontApp?.localizedName)
         record { d in
             d.fixed[issue.kind.rawValue, default: 0] += 1
+            d.categories[FixCategory.of(issue).rawValue, default: 0] += 1
             if !issue.kind.isSentenceLevel, issue.original.count <= 40 {
                 d.mistakes["\(issue.original) → \(issue.replacement)", default: 0] += 1
             }
@@ -91,6 +111,16 @@ final class Stats: ObservableObject {
     }
 
     func dismissed() { record { $0.dismissed += 1 } }
+
+    /// A fix turned out to belong to another topic: move its count on the day it was made.
+    func moveCategory(from: FixCategory, to: FixCategory, on date: Date) {
+        let k = Self.key(date)
+        guard var d = days[k], (d.categories[from.rawValue] ?? 0) > 0 else { return }
+        d.categories[from.rawValue, default: 0] -= 1
+        d.categories[to.rawValue, default: 0] += 1
+        days[k] = d
+        scheduleSave()
+    }
     func rewrite() { record { $0.rewrites += 1 } }
 
     /// Shows the given numbers without saving them (snapshots).
@@ -128,6 +158,12 @@ final class Stats: ObservableObject {
             let d = days[Self.key(date)] ?? DayStats()
             s.perDay.append((date, d))
             s.total.add(d)
+        }
+        if range == .all {
+            // Everything ever recorded; there is no "period before" to compare with.
+            s.total = DayStats()
+            days.values.forEach { s.total.add($0) }
+            return s
         }
         for i in range.days..<(range.days * 2) {
             guard let date = cal.date(byAdding: .day, value: -i, to: today) else { continue }

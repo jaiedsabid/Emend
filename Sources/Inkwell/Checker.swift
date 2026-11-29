@@ -46,6 +46,8 @@ enum TextTools {
     @MainActor
     static func spelling(_ text: String, language: String, ignored: Set<String>) -> [Issue] {
         let checker = NSSpellChecker.shared
+        // No dictionary for this language: checking against another one would flag every word.
+        guard !language.isEmpty, checker.availableLanguages.contains(language) else { return [] }
         let ns = text as NSString
         var issues: [Issue] = []
         var start = 0
@@ -137,6 +139,37 @@ enum TextTools {
         var i = issue
         i.replacement = String(i.replacement.dropLast(n))
         return i.replacement == i.original ? nil : i
+    }
+
+    /// Where the quoted part of an email starts (UTF-16 offset): the "On … wrote:" line, a forwarded-message divider,
+    /// an Outlook header block, or the first run of ">" lines. Text from there on was written by someone else and is
+    /// not checked.
+    static func quoteStart(_ text: String) -> Int? {
+        let ns = text as NSString
+        var found: Int?
+        var offset = 0
+        var quoteRun = 0, quoteRunStart = 0
+        ns.enumerateSubstrings(in: NSRange(location: 0, length: ns.length), options: [.byLines, .substringNotRequired]) { _, range, enclosing, stop in
+            let line = ns.substring(with: range).trimmingCharacters(in: .whitespaces)
+            let lower = line.lowercased()
+            offset = range.location
+            let attribution = (lower.hasPrefix("on ") && (lower.hasSuffix("wrote:") || lower.hasSuffix("wrote :")) && line.count < 200)
+                || lower.hasPrefix("-----original message") || lower.hasPrefix("begin forwarded message")
+                || lower.hasPrefix("---------- forwarded message") || lower == "________________________________"
+            if attribution, range.location > 0 { found = range.location; stop.pointee = true; return }
+            // "From: … / Sent: … / To: …" block
+            if lower.hasPrefix("from:"), range.location > 0 {
+                let rest = ns.substring(from: NSMaxRange(enclosing)).prefix(300).lowercased()
+                if rest.contains("sent:") || rest.contains("date:"), rest.contains("to:") || rest.contains("subject:") { found = range.location; stop.pointee = true; return }
+            }
+            if line.hasPrefix(">") {
+                if quoteRun == 0 { quoteRunStart = range.location }
+                quoteRun += 1
+                if quoteRun >= 2, quoteRunStart > 0 { found = quoteRunStart; stop.pointee = true }
+            } else if !line.isEmpty { quoteRun = 0 }
+        }
+        _ = offset
+        return found
     }
 
     /// Finds `needle` in `haystack` (exact first, then ignoring case). UTF-16 range.
@@ -346,6 +379,266 @@ enum CheckPrompt {
     }
 }
 
+/// The grammar pass. The model only returns each sentence corrected; the app finds what changed and decides what kind
+/// of fix each change is. Writing a corrected sentence is what language models do well, so small models stay accurate
+/// here, where listing problems as structured data makes them invent mistakes.
+enum CorrectPrompt {
+    static let schema: [String: Any] = [
+        "type": "object",
+        "properties": [
+            "sentences": [
+                "type": "array",
+                "items": [
+                    "type": "object",
+                    "properties": ["id": ["type": "integer"], "text": ["type": "string"]],
+                    "required": ["id", "text"],
+                    "additionalProperties": false,
+                ],
+            ],
+        ],
+        "required": ["sentences"],
+        "additionalProperties": false,
+    ]
+
+    static func system(languageName: String, dictionary: [String] = [], preferences: String = "") -> String {
+        let prefs = preferences.trimmingCharacters(in: .whitespacesAndNewlines)
+        return """
+        You are a careful proofreader. You get numbered sentences written in \(languageName). Return each sentence \
+        with only its real mistakes fixed: spelling, grammar, punctuation and capitalization.
+
+        Rules:
+        - Change as few words as possible. Keep the writer's own words, meaning, tone and style.
+        - Most sentences have no mistakes. Return a correct sentence exactly as it was given, character for character.
+        - Never swap a correct word for a synonym. Never rephrase, shorten, lengthen or "improve" a sentence.
+        - Keep names, numbers, links, code, emoji and slang as they are.\(dictionary.isEmpty ? "" : "\n- These words are correct, never change them: " + dictionary.prefix(200).joined(separator: ", ") + ".")
+        - Don't add a full stop at the end of a sentence that has none: the writer may still be typing.\(prefs.isEmpty ? "" : "\n- The writer's standing preferences (follow the ones about spelling, grammar or punctuation; ignore the rest): " + String(prefs.prefix(300)))
+        - Return every sentence, with the same id, as JSON.
+
+        Example
+        Input: {"sentences":[{"id":1,"text":"I has a apple and it are red."},{"id":2,"text":"John died."},{"id":3,"text":"Their going to the store tomorow"},{"id":4,"text":"She has been passed away last year."}]}
+        Output: {"sentences":[{"id":1,"text":"I have an apple and it is red."},{"id":2,"text":"John died."},{"id":3,"text":"They're going to the store tomorrow"},{"id":4,"text":"She passed away last year."}]}
+        """
+    }
+
+    struct Reply: Decodable {
+        struct Item: Decodable { var id: Int; var text: String }
+        var sentences: [Item]
+    }
+
+    /// Parses the reply into fixes per sentence. Sentences the model left out count as correct.
+    static func parse(_ raw: String, sentences: [Int: String], spaceless: Bool = false) -> [Int: [LocalIssue]]? {
+        guard let data = extractJSONObject(raw), let reply = try? JSONDecoder().decode(Reply.self, from: data) else { return nil }
+        var out: [Int: [LocalIssue]] = [:]
+        for id in sentences.keys { out[id] = [] }
+        for item in reply.sentences {
+            guard let original = sentences[item.id] else { continue }
+            out[item.id] = spaceless ? spacelessIssues(from: original, to: item.text) : issues(from: original, to: item.text)
+        }
+        return out
+    }
+
+    /// For languages written without spaces (Chinese, Japanese, Thai): the changed runs of characters, found with a
+    /// character-by-character comparison. Rejects the reply when too much changed to be a correction.
+    static func spacelessIssues(from original: String, to correctedRaw: String) -> [LocalIssue] {
+        var corrected = correctedRaw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let enders = "。！？.!?"
+        if let end = original.last, let cEnd = corrected.last {
+            if !enders.contains(end), enders.contains(cEnd) { corrected = String(corrected.dropLast()) }
+            else if enders.contains(end), !enders.contains(cEnd) { corrected.append(end) }
+        }
+        guard !corrected.isEmpty, corrected != original else { return [] }
+        let a = Array(original), b = Array(corrected)
+        guard a.count * b.count < 250_000 else { return [] }
+        var dp = Array(repeating: Array(repeating: 0, count: b.count + 1), count: a.count + 1)
+        for i in stride(from: a.count - 1, through: 0, by: -1) {
+            for j in stride(from: b.count - 1, through: 0, by: -1) {
+                dp[i][j] = a[i] == b[j] ? dp[i + 1][j + 1] + 1 : max(dp[i + 1][j], dp[i][j + 1])
+            }
+        }
+        if 1 - Double(dp[0][0]) / Double(max(a.count, b.count, 1)) > 0.4 { return [] }
+        var out: [LocalIssue] = []
+        var i = 0, j = 0
+        while i < a.count || j < b.count {
+            if i < a.count, j < b.count, a[i] == b[j] { i += 1; j += 1; continue }
+            var si = i
+            let sj = j
+            while (i < a.count || j < b.count) && !(i < a.count && j < b.count && a[i] == b[j]) {
+                if j < b.count && (i >= a.count || dp[i][j + 1] >= dp[i + 1][j]) { j += 1 } else { i += 1 }
+            }
+            var added = String(b[sj..<j])
+            // A pure insertion needs something to replace: take the character before it (or after, at the start).
+            if i == si {
+                if si > 0 { si -= 1; added = String(a[si]) + added } else if i < a.count { added += String(a[i]); i += 1; j += 1 } else { continue }
+            }
+            let before = String(a[0..<si]), old = String(a[si..<i])
+            out.append(LocalIssue(location: (before as NSString).length, length: (old as NSString).length, kind: .grammar,
+                                  original: old, replacement: added, explanation: ""))
+        }
+        return out
+    }
+
+    /// The fixes that turn `original` into `corrected`, one per changed group of words. Returns nothing when the model
+    /// rewrote too much to be a correction, and leaves out changes that swap one correct word for another.
+    static func issues(from original: String, to correctedRaw: String) -> [LocalIssue] {
+        var corrected = correctedRaw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if corrected.count >= 2, let f = corrected.first, let l = corrected.last, "\"“".contains(f), "\"”".contains(l), !original.hasPrefix(String(f)) {
+            corrected = String(corrected.dropFirst().dropLast())
+        }
+        // Ending punctuation is the writer's call: none yet means they may still be typing (a local rule adds it once
+        // they stop), and one that's there is never taken away.
+        if let end = original.last, let cEnd = corrected.last {
+            if end.isLetter || end.isNumber, ".!?".contains(cEnd) { corrected = String(corrected.dropLast()) }
+            else if ".!?,;:".contains(end), cEnd.isLetter || cEnd.isNumber { corrected.append(end) }   // "Hi Sam," keeps its comma
+        }
+        guard !corrected.isEmpty, corrected != original else { return [] }
+
+        let words = WordDiff.words(original)
+        let raw = WordDiff.changes(from: original, to: corrected)
+        guard !raw.isEmpty else { return [] }
+        // A correction keeps most of the sentence. Much less kept than that is a rewrite, which this pass must not make.
+        let core = { (w: String) in w.lowercased().trimmingCharacters(in: .punctuationCharacters) }
+        let a = words.map { core($0.word) }, b = WordDiff.words(corrected).map { core($0.word) }
+        let kept = lcs(a, b)
+        let lost = 1 - Double(kept) / Double(max(a.count, b.count, 1))
+        if lost > (a.count >= 5 ? 0.45 : 0.67) { return [] }
+
+        var out: [LocalIssue] = []
+        for c in raw.flatMap({ split($0, in: original) }) {
+            var c = c
+            // A removed word leaves a double space behind: take the word next to it into the change.
+            if c.replacement.isEmpty {
+                if let i = words.firstIndex(where: { $0.range.location == c.range.location }), i > 0 {
+                    let r = NSUnionRange(words[i - 1].range, c.range)
+                    c = .init(range: r, original: (original as NSString).substring(with: r), replacement: words[i - 1].word)
+                } else if let i = words.firstIndex(where: { NSMaxRange($0.range) == NSMaxRange(c.range) }), i + 1 < words.count {
+                    let r = NSUnionRange(c.range, words[i + 1].range)
+                    c = .init(range: r, original: (original as NSString).substring(with: r), replacement: words[i + 1].word)
+                } else { continue }
+            }
+            guard let kind = kind(of: c.original, to: c.replacement) else { continue }
+            out.append(LocalIssue(location: c.range.location, length: c.range.length, kind: kind, original: c.original,
+                                  replacement: c.replacement, explanation: ""))
+        }
+        return out
+    }
+
+    /// "has a" → "have an" is two fixes, not one: same number of words on both sides are paired up.
+    private static func split(_ c: WordDiff.Change, in original: String) -> [WordDiff.Change] {
+        let o = WordDiff.words(c.original), r = WordDiff.words(c.replacement)
+        guard o.count > 1, o.count == r.count else { return [c] }
+        return zip(o, r).compactMap { ow, rw in
+            ow.word == rw.word ? nil : WordDiff.Change(range: NSRange(location: c.range.location + ow.range.location, length: ow.range.length),
+                                                       original: ow.word, replacement: rw.word)
+        }
+    }
+
+    private static func lcs(_ a: [String], _ b: [String]) -> Int {
+        guard !a.isEmpty, !b.isEmpty, a.count * b.count < 40_000 else { return 0 }
+        var row = Array(repeating: 0, count: b.count + 1)
+        for x in a {
+            var prev = 0
+            for (j, y) in b.enumerated() {
+                let cur = row[j + 1]
+                row[j + 1] = x == y ? prev + 1 : max(row[j + 1], row[j])
+                prev = cur
+            }
+        }
+        return row[b.count]
+    }
+
+    /// What kind of fix a change is, judged from the words themselves. Nil when it isn't a correction at all (one
+    /// correct word swapped for a different one, like "dead" → "deceased").
+    static func kind(of original: String, to replacement: String) -> IssueKind? {
+        let letters = { (s: String) in s.filter(\.isLetter) }
+        if letters(original).lowercased() == letters(replacement).lowercased() {
+            let noMarks = { (s: String) in s.filter { !".,;:!?".contains($0) } }
+            if original.lowercased() == replacement.lowercased() || (letters(original) != letters(replacement) && noMarks(original).lowercased() == noMarks(replacement).lowercased()) {
+                // "ok" → "OK" is a style choice, not a mistake; "i" → "I" and "monday" → "Monday" are.
+                let r = letters(replacement)
+                if r.count >= 2, r == r.uppercased(), letters(original) != r { return nil }
+                return .capitalization
+            }
+            if noMarks(original) == noMarks(replacement) { return .punctuation }
+        }
+        let core = { (w: String) in w.lowercased().trimmingCharacters(in: .punctuationCharacters) }
+        let a = WordDiff.words(original).map { core($0.word) }.filter { !$0.isEmpty }
+        let b = WordDiff.words(replacement).map { core($0.word) }.filter { !$0.isEmpty }
+        // "that that", "had had": real English, and the offline rules already catch true doubles.
+        if a.count == 2, a[0] == a[1], b == [a[0]], realDoubles.contains(a[0]) { return nil }
+        if WordDiff.words(original).contains(where: { !WordDiff.isWord($0.word) }) { return .spelling }
+        if a.count == 1, b.count == 1 { return related(a[0], b[0]) ? .grammar : nil }
+        // Longer changes: they share a word ("to" → "to the", "am living" → "have been living"), or only small
+        // grammar words move ("would have" → "had").
+        if !Set(a).intersection(b).isEmpty || (a + b).allSatisfy(functionWords.contains) { return .grammar }
+        // Other languages: no word lists, so small words stand in for grammar words ("har gått" → "gick").
+        if !isEnglish, (a + b).allSatisfy({ $0.count <= 5 }) { return .grammar }
+        // Paired words that are each a form of the other ("informations are" → "information is" is split before this).
+        return nil
+    }
+
+    /// Two single words where one can be a correction of the other: forms of one word, look-alikes, or small grammar
+    /// words (prepositions, articles, helpers). Not two unrelated content words.
+    /// The word lists below are English. Other languages get a rule that needs no list.
+    static var isEnglish: Bool { WordDiff.language.map { $0.code.hasPrefix("en") } ?? true }
+
+    static func related(_ x: String, _ y: String) -> Bool {
+        if !isEnglish {
+            // Grammar words and verb forms are short or start alike ("habe" → "bin", "tiene" → "tengo", "idzie" → "idę");
+            // a swap of two long, unlike words is a synonym, not a correction.
+            if WordDiff.sameRoot(x, y) || x.first == y.first || min(x.count, y.count) <= 4 { return true }
+            return CheckPrompt.editDistance(x, y) <= max(2, max(x.count, y.count) / 3)
+        }
+        if functionWords.contains(x), functionWords.contains(y) { return true }
+        if irregular.contains(where: { $0.contains(x) && $0.contains(y) }) { return true }
+        if WordDiff.sameRoot(x, y) { return true }
+        return min(x.count, y.count) >= 3 && CheckPrompt.editDistance(x, y) <= (max(x.count, y.count) >= 6 ? 2 : 1)
+    }
+
+    private static let realDoubles: Set<String> = ["that", "had", "is", "do", "very", "so", "no"]
+
+    static let functionWords: Set<String> = [
+        "a", "an", "the", "to", "with", "of", "in", "on", "at", "by", "for", "from", "about", "into", "onto", "over", "under", "between",
+        "among", "through", "during", "before", "after", "since", "until", "as", "than", "then", "am", "is", "are", "was", "were", "be",
+        "been", "being", "have", "has", "had", "do", "does", "did", "will", "would", "shall", "should", "can", "could", "may", "might",
+        "must", "i", "me", "my", "mine", "you", "your", "yours", "he", "him", "his", "she", "her", "hers", "it", "its", "it's", "we", "us",
+        "our", "ours", "they", "them", "their", "theirs", "there", "they're", "you're", "who", "whom", "whose", "who's", "which", "that",
+        "this", "these", "those", "and", "or", "but", "so", "because", "if", "when", "while", "not", "no", "much", "many", "less", "fewer",
+        "some", "any", "too", "don't", "doesn't", "didn't", "isn't", "aren't", "wasn't", "weren't", "haven't", "hasn't", "hadn't",
+        "won't", "wouldn't", "can't", "couldn't", "shouldn't", "i'm", "i've", "i'll", "i'd", "we're", "we've", "he's", "she's",
+    ]
+
+    private static let irregular: [Set<String>] = [
+        "see saw seen sees", "go goes went gone", "eat ate eaten eats", "take took taken takes", "give gave given gives",
+        "write wrote written writes", "speak spoke spoken speaks", "break broke broken breaks", "choose chose chosen chooses",
+        "come came comes", "run ran runs", "begin began begun begins", "drink drank drunk drinks", "sing sang sung sings",
+        "swim swam swum swims", "know knew known knows", "grow grew grown grows", "throw threw thrown throws", "fly flew flown flies",
+        "drive drove driven drives", "ride rode ridden rides", "rise rose risen rises", "fall fell fallen falls",
+        "forget forgot forgotten forgets", "get got gotten gets", "hide hid hidden hides", "bite bit bitten bites",
+        "wear wore worn wears", "tear tore torn tears", "steal stole stolen steals", "freeze froze frozen freezes",
+        "buy bought buys", "bring brought brings", "think thought thinks", "teach taught teaches", "catch caught catches",
+        "fight fought fights", "seek sought seeks", "sell sold sells", "tell told tells", "find found finds", "feel felt feels",
+        "keep kept keeps", "sleep slept sleeps", "leave left leaves", "meet met meets", "lose lost loses", "send sent sends",
+        "spend spent spends", "build built builds", "lend lent lends", "make made makes", "say said says", "pay paid pays",
+        "lay laid lays lie lay lain lies", "hear heard hears", "hold held holds", "stand stood stands", "sit sat sits", "win won wins",
+        "become became becomes", "lead led leads", "mean meant means", "good well better best", "bad badly worse worst",
+        "man men", "woman women", "child children", "person people persons", "foot feet", "tooth teeth", "mouse mice",
+        "affect effect", "lose loose", "advice advise", "accept except", "quiet quite", "passed past", "weather whether",
+        "principal principle", "breath breathe", "lie lay",
+    ].map { Set($0.split(separator: " ").map(String.init)) }
+
+    /// For the Explain button: one short reason for one fix.
+    static func explainSystem(languageName: String) -> String {
+        """
+        You explain one correction in a writing app. Reply with one short, plain sentence (at most 16 words) in \
+        \(languageName) that says why the change is right, pointing at the words. No preamble, no quotes around the reply.
+        """
+    }
+
+    static func explainUser(sentence: String, original: String, replacement: String) -> String {
+        "Sentence: \(sentence)\nChange: \"\(original)\" → \"\(replacement)\""
+    }
+}
+
 /// Word-level diff, used to turn a rewritten span into the few words that changed.
 enum WordDiff {
     struct Change: Equatable {
@@ -368,10 +661,17 @@ enum WordDiff {
         return out
     }
 
+    /// The language being checked, so "is this a real word?" asks the right dictionary. Set by the checker.
+    nonisolated(unsafe) static var language: WritingLanguage?
+
     static func isWord(_ w: String) -> Bool {
         let core = w.trimmingCharacters(in: .punctuationCharacters)
         guard !core.isEmpty else { return false }
-        return NSSpellChecker.shared.checkSpelling(of: core, startingAt: 0).location == NSNotFound
+        guard let language else { return NSSpellChecker.shared.checkSpelling(of: core, startingAt: 0).location == NSNotFound }
+        // Without a dictionary nothing can be called misspelled.
+        guard language.hasDictionary else { return true }
+        return NSSpellChecker.shared.checkSpelling(of: core, startingAt: 0, language: language.spellCode, wrap: false,
+                                                   inSpellDocumentWithTag: 0, wordCount: nil).location == NSNotFound
     }
 
     /// Same dictionary root ("are"/"is" → be, "has"/"have" → have), or an article swap (a/an/the).
@@ -467,7 +767,7 @@ enum WordDiff {
 /// short pause and is cached per sentence, so editing one sentence doesn't re-check the others.
 @MainActor
 final class Checker: ObservableObject {
-    enum Status: Equatable { case idle, checking, needsSetup, error(String) }
+    enum Status: Equatable { case idle, checking, needsSetup, modelTooSmall, error(String) }
 
     @Published private(set) var issues: [Issue] = []
     @Published private(set) var status: Status = .idle
@@ -478,7 +778,10 @@ final class Checker: ObservableObject {
     var appBundleID: String?
     /// Language detected from the text itself (when auto-detect is on).
     @Published private(set) var detected: WritingLanguage?
+    /// Grammar fixes per sentence (the corrected-sentence pass).
     private var cache: [String: [LocalIssue]] = [:]
+    /// Clarity and tone rewrites per sentence (the optional style pass).
+    private var styleCache: [String: [LocalIssue]] = [:]
     private var inFlight = Set<String>()
     private var requesting = false
     private var rerunAfterRequest = false
@@ -524,9 +827,66 @@ final class Checker: ObservableObject {
         recompute()
     }
 
+    /// Call right after the user accepts fixes (before the text is read again). Each sentence as it will be gets the
+    /// fixes that are left, so it isn't sent to the model again: a model that keeps "improving" its own output can't
+    /// lead the user in circles, and a fully fixed sentence stays quiet.
+    func didAccept(_ accepted: [Issue]) {
+        for s in TextTools.sentences(text) {
+            let mine = accepted.filter { NSIntersectionRange(s.range, $0.range).length > 0 }.sorted { $0.range.location < $1.range.location }
+            guard !mine.isEmpty else { continue }
+            var ns = s.text as NSString
+            let local = mine.map { (range: NSRange(location: $0.range.location - s.range.location, length: $0.range.length), text: $0.replacement) }
+            guard local.allSatisfy({ $0.range.location >= 0 && NSMaxRange($0.range) <= ns.length }) else { continue }
+            for l in local.reversed() { ns = ns.replacingCharacters(in: l.range, with: l.text) as NSString }
+            let rest: [LocalIssue] = mine.contains(where: \.kind.isSentenceLevel) ? [] : (cache[key(s.text)] ?? []).compactMap { l in
+                let lr = NSRange(location: l.location, length: l.length)
+                if local.contains(where: { NSIntersectionRange($0.range, lr).length > 0 || $0.range.location == lr.location }) { return nil }
+                var l = l
+                l.location += local.filter { $0.range.location < lr.location }.reduce(0) { $0 + ($1.text as NSString).length - $1.range.length }
+                return l
+            }
+            let nk = key((ns as String).trimmingCharacters(in: .whitespacesAndNewlines))
+            cache[nk] = rest
+            styleCache[nk] = []
+        }
+    }
+
+    /// For tests: gives a sentence its grammar result as if the model had answered.
+    func seed(sentence: String, corrected: String) {
+        cache[key(sentence)] = CorrectPrompt.issues(from: sentence, to: corrected)
+        recompute()
+    }
+
+    /// True when the sentence already has a grammar result (so it won't be sent to the model).
+    func isChecked(_ sentence: String) -> Bool { cache[key(sentence)] != nil }
+
+    /// The word-level fixes in the same sentence as `issue` (including it), in reading order, and that sentence.
+    func sentenceFixes(for issue: Issue) -> (sentence: Sentence?, issues: [Issue]) {
+        guard !issue.kind.isSentenceLevel,
+              let s = TextTools.sentences(text).first(where: { NSIntersectionRange($0.range, issue.range).length > 0 }) else { return (nil, [issue]) }
+        let list = issues.filter { !$0.kind.isSentenceLevel && NSIntersectionRange(s.range, $0.range).length > 0 }
+        return (s, list.isEmpty ? [issue] : list)
+    }
+
+    /// One short reason for a fix, asked for with the card's Explain button.
+    func explain(_ issue: Issue) async -> String? {
+        guard let client = try? AI.client() else { return nil }
+        let sentence = TextTools.sentences(text).first { NSIntersectionRange($0.range, issue.range).length > 0 }?.text
+            ?? (issue.before + issue.original + issue.after)
+        let s = AppSettings.shared
+        let explainIn = WritingLanguage.all.first { $0.code == s.explainLanguageCode }?.name ?? language.name
+        let raw = try? await client.complete(system: CorrectPrompt.explainSystem(languageName: explainIn),
+                                             messages: [.init(role: .user, text: CorrectPrompt.explainUser(sentence: sentence, original: issue.original, replacement: issue.replacement))],
+                                             jsonSchema: nil, purpose: .explain)
+        guard var t = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty else { return nil }
+        if let nl = t.firstIndex(of: "\n") { t = String(t[..<nl]) }
+        return t.trimmingCharacters(in: CharacterSet(charactersIn: "\"“” "))
+    }
+
     /// Drops cached AI results, e.g. after the tone or language changed.
     func invalidate() {
         cache.removeAll()
+        styleCache.removeAll()
         recompute()
         runAI()
     }
@@ -557,15 +917,21 @@ final class Checker: ObservableObject {
 
     private func key(_ sentence: String) -> String {
         let o = options
-        return "\(o.languageName)|\(o.tone.id)|\(o.tone.guidance.hashValue)|\(o.strictness.rawValue)|\(o.toneCheck)|\(sentence)"
+        return "\(AppSettings.shared.customInstructions.hashValue)|\(o.languageName)|\(o.tone.id)|\(o.tone.guidance.hashValue)|\(o.strictness.rawValue)|\(o.toneCheck)|\(sentence)"
     }
 
     func recompute() {
-        let sentences = TextTools.sentences(text)
+        WordDiff.language = language
+        let quote = TextTools.quoteStart(text) ?? Int.max
+        let sentences = TextTools.sentences(text).filter { $0.range.location < quote }
         var ai: [Issue] = []
+        let wantsStyle = AppSettings.shared.fluency || AppSettings.shared.toneCheck
         for s in sentences {
-            guard let local = cache[key(s.text)] else { continue }
-            for l in local {
+            let k = key(s.text)
+            let style = wantsStyle ? (styleCache[k] ?? []).filter {
+                $0.kind == .tone ? AppSettings.shared.toneCheck : AppSettings.shared.fluency
+            } : []
+            for l in (cache[k] ?? []) + style {
                 ai.append(Issue(range: NSRange(location: s.range.location + l.location, length: l.length),
                                 kind: l.kind, original: l.original, replacement: l.replacement, explanation: l.explanation))
             }
@@ -611,6 +977,7 @@ final class Checker: ObservableObject {
         }
         let s = AppSettings.shared
         let merged = (ai + local)
+            .filter { $0.range.location < quote }
             .filter { !dismissed.contains($0.dismissKey) && !s.ignoredSuggestions.contains($0.dismissKey) && !s.disabledKinds.contains($0.kind) }
             .sorted { $0.range.location < $1.range.location }
         let withContext = merged.compactMap { TextTools.withoutDoubledPunctuation($0, in: text as NSString) }
@@ -643,18 +1010,33 @@ final class Checker: ObservableObject {
     private func runAI() {
         guard AppSettings.shared.isActive, !text.isEmpty else { return }
         if requesting { rerunAfterRequest = true; return }
+        let s = AppSettings.shared
+        // A model too small for grammar would invent mistakes: spelling and the offline rules only.
+        if s.engine == .local, let m = ModelStore.shared.model(s.localModelID), !m.checksGrammar {
+            if status != .modelTooSmall { status = .modelTooSmall }
+            return
+        }
 
-        var pending = TextTools.sentences(text).filter { s in
-            let k = key(s.text)
-            return cache[k] == nil && !inFlight.contains(k) && s.text.count >= 3
+        if status == .modelTooSmall { status = .idle }
+
+        let quote = TextTools.quoteStart(text) ?? Int.max
+        let sentences = TextTools.sentences(text).filter { $0.text.count >= 3 && $0.range.location < quote }
+        // Grammar first. Once every sentence has that, the optional style pass (clearer sentences, tone).
+        var style = false
+        var pending = sentences.filter { cache[key($0.text)] == nil && !inFlight.contains(key($0.text)) }
+        if pending.isEmpty, s.fluency || s.toneCheck {
+            style = true
+            pending = sentences.filter {
+                let k = key($0.text)
+                return styleCache[k] == nil && !inFlight.contains("style|" + k) && WordDiff.words($0.text).count >= 5
+            }
         }
         guard !pending.isEmpty else { if status == .checking { status = .idle }; return }
         // Closest to the cursor first; cap the batch so replies stay fast.
         if let c = cursor {
             pending.sort { abs($0.range.location - c) < abs($1.range.location - c) }
         }
-        // The on-device model is much slower: small batches, nearest sentences first.
-        let s = AppSettings.shared
+        // Models on this Mac are slower: small batches, nearest sentences first.
         pending = Array(pending.prefix(s.engine == .cloud && !s.provider.isLocal ? 20 : 4))
 
         let client: LLMClient
@@ -668,19 +1050,23 @@ final class Checker: ObservableObject {
         var byID: [Int: String] = [:]
         var keys: [Int: String] = [:]
         for (i, s) in pending.enumerated() { byID[i + 1] = s.text; keys[i + 1] = key(s.text) }
-        inFlight.formUnion(keys.values)
+        let flightKeys = Set(keys.values.map { style ? "style|" + $0 : $0 })
+        inFlight.formUnion(flightKeys)
         requesting = true
         status = .checking
-        let system = CheckPrompt.system(options)
+        let system = style ? CheckPrompt.system(options) : CorrectPrompt.system(languageName: language.name, dictionary: s.dictionary, preferences: s.customInstructions)
+        let spaceless = language.isSpaceless
+        WordDiff.language = language
         let user = CheckPrompt.user(byID.sorted { $0.key < $1.key }.map { ($0.key, $0.value) })
+        let schema = style ? CheckPrompt.schema : CorrectPrompt.schema
 
         Task { [weak self] in
             var result: [Int: [LocalIssue]]?
             var failure: String?
             do {
-                let raw = try await client.complete(system: system, messages: [.init(role: .user, text: user)],
-                                                    jsonSchema: CheckPrompt.schema, purpose: .check)
-                result = CheckPrompt.parse(raw, sentences: byID)
+                let raw = try await client.complete(system: system, messages: [.init(role: .user, text: user)], jsonSchema: schema, purpose: .check)
+                result = style ? CheckPrompt.parse(raw, sentences: byID)?.mapValues { $0.filter(\.kind.isSentenceLevel) }
+                               : CorrectPrompt.parse(raw, sentences: byID, spaceless: spaceless)
                 if result == nil {
                     failure = AIError.badResponse.localizedDescription
                     Log.write("unreadable AI reply (\(raw.count) chars, starts \(raw.prefix(1) == "{" ? "with {" : "without {"))", key: "ai")
@@ -690,14 +1076,20 @@ final class Checker: ObservableObject {
             }
             guard let self else { return }
             if let result {
-                for (id, list) in result { if let k = keys[id] { self.cache[k] = list } }
+                for (id, list) in result {
+                    guard let k = keys[id] else { continue }
+                    if style { self.styleCache[k] = list } else { self.cache[k] = list }
+                }
                 if self.cache.count > 3000 { self.cache.removeAll() }
+                if self.styleCache.count > 3000 { self.styleCache.removeAll() }
             }
-            self.inFlight.subtract(keys.values)
+            self.inFlight.subtract(flightKeys)
             self.requesting = false
             self.status = failure.map { .error($0) } ?? .idle
             self.recompute()
-            if self.rerunAfterRequest { self.rerunAfterRequest = false; self.runAI() }
+            self.rerunAfterRequest = false
+            // More sentences, or the style pass, may be waiting. Not after a failure: that would retry forever.
+            if failure == nil { self.runAI() }
         }
     }
 }

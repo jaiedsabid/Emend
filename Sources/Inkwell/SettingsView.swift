@@ -1,5 +1,6 @@
 import Combine
 import SwiftUI
+import UniformTypeIdentifiers
 
 enum SettingsPane: String, CaseIterable, Identifiable {
     case general, writing, apps, prompts, privacy, ai, stats
@@ -109,17 +110,30 @@ struct GeneralPane: View {
                     Text("Improve selected text")
                     Text("Select text in any app and press this to open the chat panel. Click the shortcut to change it.")
                 }
-            }
-            Section("Checking") {
                 LabeledContent {
-                    HStack {
-                        Slider(value: $settings.checkDelay, in: 0.3...2.0, step: 0.1).frame(width: 180)
-                        Text(String(format: "%.1fs", settings.checkDelay)).monospacedDigit().foregroundStyle(.secondary).frame(width: 36)
-                    }
+                    ShortcutRecorder(shortcut: $settings.editorHotkey, target: .editor, fallback: Shortcut(keyCode: 49, modifiers: UInt32(4096 | 2048), key: "Space"))
                 } label: {
-                    Text("Wait before checking")
-                    Text("How long after you stop typing. Shorter feels faster, longer uses less AI.")
+                    Text("Open the editor")
+                    Text("A window to check and fix text from apps where Inkwell can't show its lines. It opens with your selection, and ⌘↩ puts the result back.")
                 }
+            }
+            Section {
+                Toggle(isOn: $settings.fieldButton) {
+                    Text("Show the Inkwell button in text fields")
+                    Text("A small button in the corner of the field you're typing in, to rewrite, translate or open the editor with a click. You can hide it per app from its menu.")
+                }
+            } header: { Text("Button") }
+            Section("Checking") {
+                Picker(selection: Binding(get: { settings.checkDelay <= 0.5 ? 0.4 : settings.checkDelay >= 1.0 ? 1.2 : 0.7 },
+                                          set: { settings.checkDelay = $0 })) {
+                    Text("Fast").tag(0.4)
+                    Text("Balanced").tag(0.7)
+                    Text("Relaxed").tag(1.2)
+                } label: {
+                    Text("Check speed")
+                    Text("How soon Inkwell checks after you stop typing. Fast feels instant; Relaxed uses less AI and battery.")
+                }
+                .pickerStyle(.segmented)
             }
             Section("Permission") {
                 LabeledContent {
@@ -150,6 +164,17 @@ struct GeneralPane: View {
                     Text("Once a day. Inkwell asks before installing anything.")
                 }
             }
+            Section {
+                LabeledContent {
+                    HStack {
+                        Button("Export…") { Self.exportSettings() }
+                        Button("Import…") { Self.importSettings() }
+                    }
+                } label: {
+                    Text("Move settings to another Mac")
+                    Text("Saves your settings, tones, dictionary, prompts and snippets to a file. API keys are not included. Keep the file in iCloud Drive to share it between your Macs.")
+                }
+            } header: { Text("Backup") }
             Section("About") {
                 LabeledContent("Version", value: Self.version)
                 LabeledContent("Source and releases") {
@@ -162,6 +187,31 @@ struct GeneralPane: View {
 }
 
 extension GeneralPane {
+    static func exportSettings() {
+        guard let data = AppSettings.exportData() else { return }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "Inkwell settings.plist"
+        panel.allowedContentTypes = [.propertyList]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        try? data.write(to: url, options: .atomic)
+    }
+
+    static func importSettings() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.propertyList]
+        guard panel.runModal() == .OK, let url = panel.url, let data = try? Data(contentsOf: url) else { return }
+        let alert = NSAlert()
+        if let n = AppSettings.importData(data) {
+            alert.messageText = "Imported \(n) settings"
+            alert.informativeText = "Inkwell restarts now to load them."
+            alert.runModal()
+            AX.relaunch()
+        } else {
+            alert.messageText = "That isn't an Inkwell settings file"
+            alert.runModal()
+        }
+    }
+
     static var version: String {
         let info = Bundle.main.infoDictionary
         let v = info?["CFBundleShortVersionString"] as? String ?? "dev"
@@ -217,6 +267,14 @@ struct WritingPane: View {
             } header: {
                 Text("Your tones")
             }
+            Section {
+                TextField("For example: use British spelling; never use exclamation marks", text: $settings.customInstructions, axis: .vertical)
+                    .lineLimit(2...4).labelsHidden()
+            } header: {
+                Text("Your instructions")
+            } footer: {
+                Text("Standing instructions for every app, used by checks, rewrites and suggestions. Each app can add its own in Apps & Websites.")
+            }
             Section("Suggestions") {
                 Picker("How strict", selection: $settings.strictness) {
                     ForEach(Strictness.allCases) { Text($0.label).tag($0) }
@@ -225,7 +283,18 @@ struct WritingPane: View {
                 Text(settings.strictness.detail).font(.callout).foregroundStyle(.secondary)
                 Toggle(isOn: $settings.showExplanations) {
                     Text("Explain each fix")
-                    Text("A short line saying why, so you learn as you go.")
+                    Text("An Explain button on each fix gives a short reason, so you learn as you go.")
+                }
+                if settings.showExplanations {
+                    Picker("Explain in", selection: $settings.explainLanguageCode) {
+                        Text("The language I'm writing in").tag("")
+                        Divider()
+                        ForEach(WritingLanguage.all) { Text($0.name).tag($0.code) }
+                    }
+                }
+                Toggle(isOn: $settings.fluency) {
+                    Text("Suggest clearer sentences")
+                    Text("Blue lines offer a clearer or shorter version of a whole sentence. Off, Inkwell marks mistakes only.")
                 }
                 Toggle(isOn: $settings.toneCheck) {
                     Text("Check tone")
@@ -235,13 +304,69 @@ struct WritingPane: View {
             Section {
                 Toggle(isOn: $settings.autocomplete) {
                     Text("Suggest what comes next")
-                    Text("Gray text after the cursor when you pause. Tab accepts it, → takes one word, Esc hides it.")
+                    Text("Gray text after the cursor when you pause. Esc hides it.")
                 }
                 if settings.autocomplete {
-                    Picker("Length", selection: $settings.completionLength) {
-                        ForEach(CompletionLength.allCases) { Text($0.label).tag($0) }
+                    Picker(selection: $settings.suggestionWords) {
+                        ForEach([1, 2, 4, 7, 10, 15], id: \.self) { Text($0 == 1 ? "1 word" : "\($0) words").tag($0) }
+                    } label: {
+                        Text("Longest suggestion")
                     }
-                    .pickerStyle(.segmented)
+                    Picker("Tab accepts", selection: $settings.tabAccepts) {
+                        ForEach(AcceptAmount.allCases) { Text($0.label).tag($0) }
+                    }
+                    Picker("→ accepts", selection: $settings.arrowAccepts) {
+                        ForEach(AcceptAmount.allCases) { Text($0.label).tag($0) }
+                    }
+                    Picker(selection: $settings.extraAcceptKey) {
+                        ForEach(ExtraAcceptKey.allCases) { Text($0.label).tag($0) }
+                    } label: {
+                        Text("Another key for one word")
+                        Text("Shift, Option and Control count when you tap them on their own. Return and Space stop doing their normal job while a suggestion shows.")
+                    }
+                    if settings.extraAcceptKey == .custom {
+                        LabeledContent("Custom shortcut") {
+                            AcceptShortcutField(shortcut: $settings.customAcceptShortcut)
+                        }
+                    }
+                    Toggle(isOn: $settings.suggestSpelling) {
+                        Text("Fix the word I just misspelled")
+                        Text("After a misspelled word and a space, the suggestion is its right spelling.")
+                    }
+                    Toggle(isOn: $settings.suggestionContext) {
+                        Text("Use the conversation on screen")
+                        Text("Reads the text shown in the same window, like the message you're replying to, so suggestions fit it. It stays on your Mac with a local model; with a cloud AI it is sent with your text.")
+                    }
+                    Toggle(isOn: $settings.clipboardContext) {
+                        Text("Use what's on the clipboard")
+                        Text("Lets suggestions see the text you last copied. The same privacy applies as above.")
+                    }
+                    Toggle(isOn: $settings.writingMemory) {
+                        Text("Learn how I write")
+                        Text("Remembers sentences you finish (not passwords, numbers, links or email addresses), encrypted on this Mac, so suggestions sound like you.\(settings.writingMemory ? " \(WritingMemory.shared.count) sentences so far." : "")")
+                    }
+                    if settings.writingMemory {
+                        Button("Forget everything I wrote", role: .destructive) { WritingMemory.shared.clear(); settings.objectWillChange.send() }
+                    }
+                    Picker(selection: $settings.otherLanguageCode) {
+                        Text("None").tag("")
+                        Divider()
+                        ForEach(WritingLanguage.all.filter { $0.code != settings.languageCode }) { Text($0.name).tag($0.code) }
+                    } label: {
+                        Text("My other language")
+                        Text("Type a word in it mid-sentence and Inkwell offers the word in the language you're writing. Tab swaps it in.")
+                    }
+                    if settings.engine != .local {
+                        Toggle(isOn: $settings.localSuggestions) {
+                            Text("Run suggestions on a local model")
+                            Text(ModelStore.shared.installed.isEmpty ? "Download a local model in AI Engine first." : "Faster, and what you type as you go stays on your Mac. Checks and rewrites keep using your AI.")
+                        }
+                        .disabled(ModelStore.shared.installed.isEmpty)
+                    }
+                    Toggle(isOn: $settings.suggestPaths) {
+                        Text("Complete file paths")
+                        Text("After ~/ or /, suggests the names of your files and folders.")
+                    }
                 }
             } header: {
                 Text("Next-word suggestions")
@@ -468,7 +593,8 @@ struct AppsPane: View {
             guard let id = app.bundleIdentifier, id != Bundle.main.bundleIdentifier, seen.insert(id).inserted else { continue }
             out.append(AppEntry(id: id, name: app.localizedName ?? id, icon: app.icon))
         }
-        for id in Set(settings.appTones.keys).union(settings.disabledApps) where !seen.contains(id) {
+        for id in Set(settings.appTones.keys).union(settings.disabledApps).union(settings.appInstructions.keys)
+            .union(settings.noGrammarApps).union(settings.noSuggestionApps).union(settings.memoryExcludedApps).union(settings.noFieldButtonApps) where !seen.contains(id) {
             guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { continue }
             seen.insert(id)
             out.append(AppEntry(id: id, name: FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: ""),
@@ -477,14 +603,24 @@ struct AppsPane: View {
         return out.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
+    @Loc private var expanded: String? = nil
+
     var body: some View {
         Form {
             Section {
                 ForEach(apps) { app in
+                  VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 10) {
                         if let icon = app.icon { Image(nsImage: icon).resizable().frame(width: 22, height: 22) }
                         Text(app.name)
+                        if !(settings.appInstructions[app.id] ?? "").isEmpty {
+                            Image(systemName: "text.bubble").font(.caption).foregroundStyle(.secondary).help("Has its own instructions")
+                        }
                         Spacer()
+                        Button { expanded = expanded == app.id ? nil : app.id } label: {
+                            Image(systemName: "ellipsis.circle").foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain).help("More for \(app.name)").accessibilityLabel("More for \(app.name)")
                         Picker("", selection: Binding(
                             get: { settings.appTones[app.id] },
                             set: { settings.appTones[app.id] = $0 })) {
@@ -499,6 +635,10 @@ struct AppsPane: View {
                             set: { if $0 { settings.disabledApps.remove(app.id) } else { settings.disabledApps.insert(app.id) } }))
                             .toggleStyle(.switch).labelsHidden().controlSize(.small)
                     }
+                    if expanded == app.id {
+                        AppExtras(appID: app.id, appName: app.name)
+                    }
+                  }
                 }
             } header: {
                 Text("Apps")
@@ -507,13 +647,25 @@ struct AppsPane: View {
             }
 
             Section {
-                ForEach(settings.disabledSites.sorted(), id: \.self) { site in
-                    HStack {
-                        Image(systemName: "globe").foregroundStyle(.secondary)
-                        Text(site)
-                        Spacer()
-                        Button { settings.disabledSites.remove(site) } label: { Image(systemName: "minus.circle.fill").foregroundStyle(.secondary) }
-                            .buttonStyle(.plain).help("Check this site again")
+                ForEach(settings.disabledSites.union(settings.listedSites).union(settings.siteInstructions.keys).union(settings.memoryExcludedSites).sorted(), id: \.self) { site in
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 10) {
+                            Image(systemName: "globe").foregroundStyle(.secondary).frame(width: 22)
+                            Text(site)
+                            if !(settings.siteInstructions[site] ?? "").isEmpty {
+                                Image(systemName: "text.bubble").font(.caption).foregroundStyle(.secondary).help("Has its own instructions")
+                            }
+                            Spacer()
+                            Button { expanded = expanded == "site:" + site ? nil : "site:" + site } label: { Image(systemName: "ellipsis.circle").foregroundStyle(.secondary) }
+                                .buttonStyle(.plain).help("More for \(site)").accessibilityLabel("More for \(site)")
+                            Toggle("Check on \(site)", isOn: Binding(
+                                get: { !settings.disabledSites.contains(site) },
+                                set: { if $0 { settings.disabledSites.remove(site); settings.listedSites.insert(site) } else { settings.disabledSites.insert(site) } }))
+                                .toggleStyle(.switch).labelsHidden().controlSize(.small)
+                        }
+                        if expanded == "site:" + site {
+                            SiteExtras(site: site)
+                        }
                     }
                 }
                 HStack {
@@ -522,9 +674,9 @@ struct AppsPane: View {
                     Button("Add", action: addSite).disabled(newSite.isEmpty)
                 }
             } header: {
-                Text("Websites where Inkwell stays off")
+                Text("Websites")
             } footer: {
-                Text("Works in Safari, Chrome, Edge, Brave, Arc and other browsers. Subdomains are included.")
+                Text("Add a website to switch Inkwell off there or to give it its own instructions. Works in Safari, Chrome, Edge, Brave, Arc and other browsers. Subdomains are included.")
             }
         }
     }
@@ -534,7 +686,9 @@ struct AppsPane: View {
         if let host = URL(string: s.contains("://") ? s : "https://" + s)?.host { s = host }
         if s.hasPrefix("www.") { s = String(s.dropFirst(4)) }
         guard !s.isEmpty else { return }
-        settings.disabledSites.insert(s)
+        // Listed with checking on; the switch on its row turns Inkwell off there.
+        settings.listedSites.insert(s)
+        expanded = "site:" + s
         newSite = ""
     }
 }
@@ -664,6 +818,34 @@ struct PromptsPane: View {
                 Text("Your prompts")
             } footer: {
                 Text("These appear as buttons in the chat panel, next to Shorter, Friendlier and the others. You can also right-click anything you typed in the chat and choose “Save as a quick prompt”.")
+            }
+            Section {
+                ForEach(QuickAction.all) { a in
+                    Toggle(isOn: Binding(get: { !settings.hiddenActions.contains(a.title) },
+                                         set: { if $0 { settings.hiddenActions.remove(a.title) } else { settings.hiddenActions.insert(a.title) } })) {
+                        Label(a.title, systemImage: a.symbol)
+                    }
+                }
+            } header: {
+                Text("Built-in actions")
+            } footer: {
+                Text("Switch off the ones you never use and they leave the Improve panel.")
+            }
+            Section {
+                ForEach($settings.snippets) { $sn in
+                    HStack(alignment: .top) {
+                        TextField("", text: $sn.code, prompt: Text(";code")).textFieldStyle(.roundedBorder).labelsHidden().frame(width: 110)
+                            .font(.system(.body, design: .monospaced))
+                        TextField("", text: $sn.text, prompt: Text("The text it turns into"), axis: .vertical).textFieldStyle(.roundedBorder).labelsHidden().lineLimit(1...4)
+                        Button { settings.snippets.removeAll { $0.id == sn.id } } label: { Image(systemName: "trash").foregroundStyle(.secondary) }
+                            .buttonStyle(.plain).help("Delete").accessibilityLabel("Delete snippet")
+                    }
+                }
+                Button { settings.snippets.append(Snippet(code: "", text: "")) } label: { Label("Add snippet", systemImage: "plus") }
+            } header: {
+                Text("Snippets")
+            } footer: {
+                Text("Type a snippet's code in any app and Inkwell offers its text; Tab swaps it in. Start codes with a symbol, like ;sig or ;addr, so they never match a real word. Needs next-word suggestions to be on.")
             }
         }
     }
@@ -865,15 +1047,18 @@ struct ModelField: View {
 /// Click, then press the keys you want. Esc cancels.
 struct ShortcutRecorder: View {
     @Binding var shortcut: Shortcut
+    /// Which global shortcut this sets, and what its reset button goes back to.
+    var target: Hotkey = .shared
+    var fallback: Shortcut = .default
     @StateObject private var rec = ShortcutRecording()
     @ObservedObject private var hotkey = Hotkey.shared
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 4) {
             HStack(spacing: 6) {
-                if shortcut != .default && !rec.recording {
-                    Button { rec.set(.default, into: $shortcut) } label: { Image(systemName: "arrow.counterclockwise") }
-                        .buttonStyle(.borderless).help("Use the default, \(Shortcut.default.label)")
+                if shortcut != fallback && !rec.recording {
+                    Button { rec.set(fallback, into: $shortcut) } label: { Image(systemName: "arrow.counterclockwise") }
+                        .buttonStyle(.borderless).help("Use the default, \(fallback.label)")
                 }
                 Button { rec.recording ? rec.stop() : rec.start(into: $shortcut) } label: {
                     HStack(spacing: 6) {
@@ -896,12 +1081,13 @@ struct ShortcutRecorder: View {
                 .help(rec.recording ? "Press Esc to cancel" : "Click to change")
             }
             if let error = rec.error { Text(error).font(.caption).foregroundStyle(.red) }
-            else if hotkey.taken && !rec.recording {
+            else if target.taken && !rec.recording {
                 Text("Another app uses this shortcut. Click it to choose a different one.").font(.caption).foregroundStyle(.orange)
-            } else if let other = hotkey.likelyClash(for: shortcut), !rec.recording {
+            } else if target === Hotkey.shared, let other = hotkey.likelyClash(for: shortcut), !rec.recording {
                 Text("\(other) may also use this shortcut.").font(.caption).foregroundStyle(.orange)
             }
         }
+        .onAppear { rec.hotkey = target }
         .onDisappear { rec.stop() }
     }
 }
@@ -911,11 +1097,12 @@ final class ShortcutRecording: ObservableObject {
     @Published var recording = false
     @Published var error: String?
     private var monitor: Any?
+    var hotkey: Hotkey = .shared
 
     func start(into binding: Binding<Shortcut>) {
         error = nil
         recording = true
-        Hotkey.shared.suspend()
+        hotkey.suspend()
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self else { return event }
             if event.keyCode == 53 { self.stop(); return nil }          // Esc
@@ -934,17 +1121,113 @@ final class ShortcutRecording: ObservableObject {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
         recording = false
-        Hotkey.shared.resume()
+        hotkey.resume()
     }
 
     func set(_ s: Shortcut, into binding: Binding<Shortcut>) {
         let old = binding.wrappedValue
-        guard Hotkey.shared.register(s) else {
+        guard hotkey.register(s) else {
             error = "\(s.label) is used by another app. Try a different one."
-            Hotkey.shared.register(old)
+            hotkey.register(old)
             return
         }
         error = nil
         binding.wrappedValue = s
+    }
+}
+
+/// The extra settings of one app, shown under its row.
+struct AppExtras: View {
+    var appID: String
+    var appName: String
+    @ObservedObject private var settings = AppSettings.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Toggle("Check spelling and grammar", isOn: Binding(
+                get: { !settings.noGrammarApps.contains(appID) },
+                set: { if $0 { settings.noGrammarApps.remove(appID) } else { settings.noGrammarApps.insert(appID) } }))
+            Toggle("Suggest next words", isOn: Binding(
+                get: { !settings.noSuggestionApps.contains(appID) },
+                set: { if $0 { settings.noSuggestionApps.remove(appID) } else { settings.noSuggestionApps.insert(appID) } }))
+            if settings.fieldButton {
+                Toggle("Show the Inkwell button", isOn: Binding(
+                    get: { !settings.noFieldButtonApps.contains(appID) },
+                    set: { if $0 { settings.noFieldButtonApps.remove(appID) } else { settings.noFieldButtonApps.insert(appID) } }))
+            }
+            if settings.writingMemory {
+                Toggle("Learn from what I write here", isOn: Binding(
+                    get: { !settings.memoryExcludedApps.contains(appID) },
+                    set: { if $0 { settings.memoryExcludedApps.remove(appID) } else { settings.memoryExcludedApps.insert(appID) } }))
+            }
+            Text("Instructions for \(appName)").font(.callout.weight(.medium)).padding(.top, 4)
+            TextField("For example: keep it short and casual, no sign-offs", text: Binding(
+                get: { settings.appInstructions[appID] ?? "" },
+                set: { settings.appInstructions[appID] = $0.isEmpty ? nil : String($0.prefix(300)) }), axis: .vertical)
+                .lineLimit(1...3).textFieldStyle(.roundedBorder)
+            Text("Used for rewrites, and for next-word suggestions with a cloud or Apple model.").font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(.leading, 32).padding(.bottom, 4)
+    }
+}
+
+/// The extra settings of one website, shown under its row.
+struct SiteExtras: View {
+    var site: String
+    @ObservedObject private var settings = AppSettings.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if settings.writingMemory {
+                Toggle("Learn from what I write here", isOn: Binding(
+                    get: { !settings.memoryExcludedSites.contains(site) },
+                    set: { if $0 { settings.memoryExcludedSites.remove(site) } else { settings.memoryExcludedSites.insert(site) } }))
+            }
+            Text("Instructions for \(site)").font(.callout.weight(.medium))
+            TextField("For example: write formally, no contractions", text: Binding(
+                get: { settings.siteInstructions[site] ?? "" },
+                set: { settings.siteInstructions[site] = $0.isEmpty ? nil : String($0.prefix(300)) }), axis: .vertical)
+                .lineLimit(1...3).textFieldStyle(.roundedBorder)
+            Button("Remove \(site) from this list", role: .destructive) {
+                settings.listedSites.remove(site); settings.disabledSites.remove(site)
+                settings.siteInstructions[site] = nil; settings.memoryExcludedSites.remove(site)
+            }
+            .buttonStyle(.borderless).font(.callout)
+        }
+        .padding(.leading, 32).padding(.bottom, 4)
+    }
+}
+
+/// Records a key press with its modifiers for the custom accept shortcut (it is not a global shortcut).
+struct AcceptShortcutField: View {
+    @Binding var shortcut: Shortcut
+    @StateObject private var rec = AcceptShortcutRecording()
+
+    var body: some View {
+        Button { rec.recording ? rec.stop() : rec.start(into: $shortcut) } label: {
+            Text(rec.recording ? "Type a shortcut…" : shortcut.label).font(.system(size: 12, weight: .medium)).frame(minWidth: 110)
+        }
+        .onDisappear { rec.stop() }
+    }
+}
+
+@MainActor
+final class AcceptShortcutRecording: ObservableObject {
+    @Published var recording = false
+    private var monitor: Any?
+
+    func start(into binding: Binding<Shortcut>) {
+        recording = true
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            if event.keyCode != 53, let s = Shortcut(event: event) { binding.wrappedValue = s }
+            self?.stop()
+            return nil
+        }
+    }
+
+    func stop() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        recording = false
     }
 }

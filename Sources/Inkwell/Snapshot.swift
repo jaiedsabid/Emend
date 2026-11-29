@@ -22,13 +22,29 @@ enum Snapshot {
                       ChatModel.Turn(prompt: "shorter")]
 
         card.issues = card.issues.map { Checker.addContext($0, in: "I has a few notes on the draft, and I recieve the new numbers." as NSString) }
+        card.sentence = Sentence(range: NSRange(location: 0, length: 62), text: "I has a few notes on the draft, and I recieve the new numbers.")
+        card.explanations[card.issues[1].id] = "The spelling is “receive”: i before e, except after c."
         render(SuggestionCardView(model: card, actions: .init(accept: { _ in }, dismiss: { _ in })), "card-word", url)
+        let one = CardModel()
+        one.issues = [card.issues[0]]
+        one.sentence = card.sentence
+        one.issues[0].explanation = ""
+        render(SuggestionCardView(model: one, actions: .init(accept: { _ in }, dismiss: { _ in })), "card-single", url)
         render(SuggestionCardView(model: sentence, actions: .init(accept: { _ in }, dismiss: { _ in })), "card-sentence", url)
         let light = CardModel()
         light.issues = [Issue(range: NSRange(location: 0, length: 10), kind: .clarity, original: "We will be able to start the work on the project next week.",
                               replacement: "We can start the project next week.", explanation: "Shorter, same meaning.")]
         render(SuggestionCardView(model: light, actions: .init(accept: { _ in }, dismiss: { _ in })), "card-sentence-light", url)
         render(ChatView(model: chat, accept: {}, close: {}), "chat", url)
+        let alt = ChatModel()
+        alt.source = "very happy"
+        alt.turns = [ChatModel.Turn(prompt: "Alternatives", isAlternatives: true, result: "delighted\nthrilled\noverjoyed\nreally pleased\nglad\nover the moon")]
+        render(ChatView(model: alt, accept: {}, close: {}), "chat-alternatives", url)
+        let ed = EditorModel()
+        ed.text = "Hi Maya, I has a few notes on the draft and I recieve the new numbers. Their is one more thing to discuss."
+        ed.fixes = GrammarService.merge(ai: [Issue(range: NSRange(location: 11, length: 3), kind: .grammar, original: "has", replacement: "have", explanation: "")], in: ed.text, language: WritingLanguage.all[0])
+        ed.editable = true
+        render(EditorView(model: ed, putBack: {}, copy: {}, close: {}), "editor", url)
         render(ToneEditor(draft: CustomTone(name: "Warm but brief", guidance: "Warm but brief.", symbol: "heart")).background(Color(nsColor: .windowBackgroundColor)), "tone-editor", url)
         let punct = CardModel()
         punct.issues = [Checker.addContext(Issue(range: NSRange(location: 21, length: 4), kind: .punctuation, original: "soon", replacement: "soon.", explanation: "End the sentence with a full stop."), in: "We should meet again soon" as NSString)]
@@ -82,6 +98,8 @@ enum Snapshot {
         AppSettings.shared.engine = .local
         render(SettingsView(), "settings-local", url)
         AppSettings.shared.engine = savedEngine
+        // The whole stats pane, taller than the settings window, to see the sections below the fold.
+        render(StatsPane().formStyle(.grouped).frame(width: 560, height: 1500).background(Color(nsColor: .windowBackgroundColor)), "stats-full", url)
         for pane in SettingsPane.allCases {
             SettingsNav.shared.pane = pane
             render(SettingsView(), "settings-\(pane.rawValue)", url)

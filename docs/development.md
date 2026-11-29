@@ -24,7 +24,8 @@ swift build                 # debug build in .build/debug, for the command-line 
 2. It runs `swift build -c release`. SwiftPM also fetches Sparkle, pinned in `Package.swift` and `Package.resolved`.
 3. It assembles `dist/Inkwell.app`: the binary, `llama.framework`, `Sparkle.framework` (without its XPC services, since the app isn't sandboxed), the icons, and an `Info.plist` written by the script. The version comes from `VERSION`, or from `INKWELL_VERSION` and `INKWELL_BUILD` when they're set.
 4. It signs everything inside out (Sparkle's helpers, the frameworks, then the app) with the **Inkwell Signing** identity. If that identity doesn't exist, it signs ad hoc.
-5. Unless `SKIP_DMG=1` is set, it makes `dist/Inkwell.dmg` with an Applications shortcut.
+5. Unless `SKIP_DMG=1` is set, `scripts/make_dmg.sh` makes `dist/Inkwell.dmg`: the app and an Applications shortcut on a background (`Resources/dmg-background.tiff`, drawn from `brand/dmg-background.html`). Finder sets the window layout; without Automation permission the image is still made, with a plain window.
+6. With `NOTARY_PROFILE` set (and `SIGN_IDENTITY` a Developer ID certificate, `HARDENED=1`), it notarizes and staples the image. This needs an Apple Developer ID and has not been run yet.
 
 **Use the fixed signing identity.** With an ad hoc signature, macOS treats every build as a new app and asks for Accessibility again. Run `scripts/signing_identity.sh create` once on a new Mac, or import your backup of the identity.
 
@@ -40,6 +41,7 @@ The same binary has a few development modes. Run them from `.build/debug/Inkwell
 | `--snapshot DIR` | Renders the main screens to PNG files in DIR: suggestion cards, the Improve panel, the menu, settings panes, onboarding and stats. Run it from the bundled app to get the real icon in the images. |
 | `--localtest MODEL_ID` | Downloads a local model if needed (for example `gemma4-e2b`, `llama32-1b`), then runs a grammar check, a rewrite and about 20 realistic next-word cases through both suggestion paths. |
 | `INKWELL_CHECK_TEXT="…" … --localtest MODEL_ID` | Checks your own text instead and prints the model's raw reply, to see why a suggestion appears. |
+| `--evaltest MODEL_ID` | Scores the grammar pipeline on 60 sentences with mistakes and 30 correct ones (`EvalSet.swift`), then next-word suggestions on 26 cases. Use `configured` for the engine set in Settings. Run it after any change to a prompt or a safety check; it exits non-zero under 85% fixed, 95% kept or 80% right. |
 | `--aitest` | Runs a check and a rewrite against the AI engine set up in Settings. Cloud engines use your key and cost a little. |
 | `--models PROVIDER` | Lists the models a provider offers with your key (`anthropic`, `openai`, `gemini`, `openrouter`, `ollama`). |
 
@@ -59,7 +61,10 @@ All sources are in `Sources/Inkwell`.
 | `InkwellApp.swift` | App start-up, the command-line modes, the Settings and onboarding windows, and the Dock icon while a window is open. |
 | `Coordinator.swift` | The heart. Polls the focused text field four times a second through Accessibility, feeds the text to the checker and the autocomplete, lays out underlines, and handles hover, accept, fix all and undo. |
 | `AX.swift` | Accessibility helpers: focused element, value, selection, word bounds, secure-field and search-field detection, and the Chromium/Electron switches. |
-| `Checker.swift` | Splits text into sentences and caches AI results per sentence. Merges spelling, local rules, punctuation rules and AI issues. Holds the AI check prompt and its parser, plus the guards that check an AI fix is real (kind check, doubled punctuation, closest spelling fix). |
+| `Checker.swift` | Splits text into sentences and caches AI results per sentence. The grammar pass (`CorrectPrompt`) asks the model for each sentence corrected, diffs it into fixes and applies the safety checks; the optional style pass (`CheckPrompt`) adds clarity and tone rewrites. Merges spelling, local rules, punctuation rules and AI fixes, skips quoted email text, and remembers accepted fixes so a fixed sentence isn't checked again. |
+| `EditorPanel.swift` | The editor window for text Inkwell can't mark in place, and `GrammarService`, which checks a whole text in one go. |
+| `Vault.swift` | Encrypted local files (AES-GCM, key in the Keychain) for the opt-in fix history and writing memory; the fix topics; read aloud. |
+| `EvalSet.swift` | The sentences and cases with known answers behind `--evaltest`. |
 | `Rules.swift` | Instant offline English rules: doubled words, a/an, confused words, spacing, intro commas, wordy phrases. |
 | `Autocomplete.swift` | Next-word suggestions. With local models it continues the text directly and scores each word by probability; with cloud and Apple models it uses an instruction prompt. Also handles macOS word completions, the Tab, → and Esc key tap, and accepting. |
 | `LlamaEngine.swift` | llama.cpp wrapper: loading models, chat formatting, grammar-constrained JSON, plain continuation with token healing, and reusing the prompt prefix between requests. |

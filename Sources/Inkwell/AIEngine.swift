@@ -10,8 +10,8 @@ struct ChatMessage: Equatable {
 }
 
 enum AIPurpose {
-    case check, chat, complete
-    /// Live checks and next-word suggestions use the fast model.
+    case check, chat, complete, explain
+    /// Live checks, explanations and next-word suggestions use the fast model.
     var isFast: Bool { self != .chat }
 }
 
@@ -330,7 +330,11 @@ enum AI {
         case .local:
             let store = ModelStore.shared
             guard let m = store.model(s.localModelID), store.installed.contains(m.id) else { throw AIError.noLocalModel }
-            return LocalClient(model: m, path: store.path(m).path)
+            var client = LocalClient(model: m, path: store.path(m).path)
+            for (purpose, id) in [(AIPurpose.complete, s.suggestionModelID), (.chat, s.rewriteModelID), (.explain, s.explainModelID)] {
+                if let tm = store.model(id), store.installed.contains(tm.id), tm.id != m.id { client.taskPaths[purpose] = store.path(tm).path }
+            }
+            return client
         case .cloud:
             if s.provider == .ollama {
                 let base = s.ollamaURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/v1"
@@ -348,6 +352,22 @@ enum AI {
             case .ollama: throw AIError.noKey   // handled above
             }
         }
+    }
+
+    /// The client for one task. Suggestions can stay on a local model while a cloud AI does the rest: quicker, and
+    /// what you type as you go doesn't leave the Mac.
+    static func client(for purpose: AIPurpose) throws -> LLMClient {
+        let s = AppSettings.shared
+        if purpose == .complete, s.engine != .local, s.localSuggestions, let local = localClient(preferring: s.suggestionModelID) { return local }
+        return try client()
+    }
+
+    /// A client for a downloaded local model: the one asked for, else the main local model, else any installed one.
+    static func localClient(preferring id: String) -> LocalClient? {
+        let store = ModelStore.shared, s = AppSettings.shared
+        let pick = [id, s.localModelID].compactMap { store.model($0) }.first { store.installed.contains($0.id) }
+            ?? store.allModels.first { store.installed.contains($0.id) }
+        return pick.map { LocalClient(model: $0, path: store.path($0).path) }
     }
 
     static var isConfigured: Bool {

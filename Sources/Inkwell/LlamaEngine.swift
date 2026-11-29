@@ -5,6 +5,41 @@ import llama
 final class LlamaEngine: @unchecked Sendable {
     static let shared = LlamaEngine()
 
+    // One engine holds one model. When tasks use different models (a small fast one for suggestions, a larger one for
+    // grammar), each model gets its own engine so they don't keep unloading each other. At most two stay loaded.
+    private static var pool: [String: LlamaEngine] = [:]
+    private static var recent: [String] = []
+    private static let poolLock = NSLock()
+
+    static func engine(for path: String) -> LlamaEngine {
+        poolLock.lock(); defer { poolLock.unlock() }
+        recent.removeAll { $0 == path }
+        recent.append(path)
+        if let e = pool[path] { return e }
+        if pool.count >= 2, let oldest = recent.first(where: { pool[$0] != nil && $0 != path }) {
+            pool[oldest]?.unload()
+            pool[oldest] = nil
+            recent.removeAll { $0 == oldest }
+        }
+        let e = pool.isEmpty ? shared : LlamaEngine()
+        pool[path] = e
+        return e
+    }
+
+    /// Frees every loaded model.
+    static func unloadAll() {
+        poolLock.lock(); defer { poolLock.unlock() }
+        pool.values.forEach { $0.unload() }
+        shared.unload()
+    }
+
+    /// Frees every model before the app exits.
+    static func shutdownAll() {
+        poolLock.lock(); defer { poolLock.unlock() }
+        pool.values.forEach { $0.shutdown() }
+        shared.shutdown()
+    }
+
     private let queue = DispatchQueue(label: "inkwell.llama", qos: .userInitiated)
     private var model: OpaquePointer?
     private var ctx: OpaquePointer?

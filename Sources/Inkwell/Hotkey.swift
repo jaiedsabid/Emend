@@ -4,11 +4,22 @@ import Carbon.HIToolbox
 /// A system-wide keyboard shortcut (Carbon hot keys need no extra permission).
 @MainActor
 final class Hotkey: ObservableObject {
-    static let shared = Hotkey()
+    /// Improve selected text.
+    static let shared = Hotkey(id: 1)
+    /// Open the editor window.
+    static let editor = Hotkey(id: 2)
+    private static var handlerInstalled = false
+    private static var byID: [UInt32: Hotkey] = [:]
+    private let id: UInt32
+
+    private init(id: UInt32) {
+        self.id = id
+        Self.byID[id] = self
+    }
+
     /// The shortcut couldn't be registered: another app (Alfred, ChatGPT, Raycast…) already uses it.
     @Published private(set) var taken = false
     private var ref: EventHotKeyRef?
-    private var handlerInstalled = false
     var action: (() -> Void)?
 
     /// Apps that may already hold ⌥ Space. macOS doesn't report a clash between apps (the first to register gets the
@@ -43,8 +54,8 @@ final class Hotkey: ObservableObject {
         current = shortcut
         unregister()
         installHandler()
-        let id = EventHotKeyID(signature: OSType(0x494E4B57), id: 1)   // 'INKW'
-        let status = RegisterEventHotKey(shortcut.keyCode, shortcut.modifiers, id, GetApplicationEventTarget(), 0, &ref)
+        let hotID = EventHotKeyID(signature: OSType(0x494E4B57), id: id)   // 'INKW'
+        let status = RegisterEventHotKey(shortcut.keyCode, shortcut.modifiers, hotID, GetApplicationEventTarget(), 0, &ref)
         if status != noErr { ref = nil }
         if taken != (status != noErr) { taken = status != noErr }
         return status == noErr
@@ -59,11 +70,15 @@ final class Hotkey: ObservableObject {
     }
 
     private func installHandler() {
-        guard !handlerInstalled else { return }
-        handlerInstalled = true
+        guard !Self.handlerInstalled else { return }
+        Self.handlerInstalled = true
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
-            DispatchQueue.main.async { MainActor.assumeIsolated { Hotkey.shared.action?() } }
+        InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
+            var hotID = EventHotKeyID()
+            GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil,
+                              MemoryLayout<EventHotKeyID>.size, nil, &hotID)
+            let id = hotID.id
+            DispatchQueue.main.async { MainActor.assumeIsolated { Hotkey.byID[id]?.action?() } }
             return noErr
         }, 1, &spec, nil, nil)
     }
