@@ -157,12 +157,13 @@ struct SuggestionCardView: View {
                         .buttonStyle(SecondaryButtonStyle())
                         .help("Ignore this suggestion here (Esc)")
                     Spacer()
-                    if model.fixAllCount > 1, !issue.kind.isSentenceLevel {
-                        Button("Fix all \(model.fixAllCount)") { actions.fixAll() }
-                            .buttonStyle(.plain).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.accent)
-                            .lineLimit(1).fixedSize()
-                    }
                     Menu {
+                        // The whole field, only when that is more than this sentence (otherwise it's the Accept button).
+                        let inSentence = issue.kind.isSentenceLevel ? 1 : model.issues.count
+                        if model.fixAllCount > inSentence, !issue.kind.isSentenceLevel {
+                            Button("Fix all \(model.fixAllCount) in this text") { actions.fixAll() }
+                            Divider()
+                        }
                         Button("Always ignore this suggestion") { actions.ignoreAlways(issue) }
                         Button("Stop checking \(issue.kind.label.lowercased())") { actions.stopKind(issue.kind) }
                         Divider()
